@@ -1,25 +1,25 @@
 import Slider from '@react-native-community/slider';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Api, type Catalog, type Forecast, type Future, type GenerateResult, type Graduation, type Mode, type Profile, type Semester, type SwapResult, type SyllabusStatuses, type Weights } from '../api';
 import { CommitteeLog, useCommittee } from '../components/Committee';
 import { Constellation } from '../components/Constellation';
 import { LoadChart } from '../components/LoadChart';
-import { BigBtn, ConditionToggles, More, Opinions, PANEL, PlanTabs, Steps, headline, planLabel, type Known, type PlanStep } from '../components/PlanParts';
+import { BigBtn, ConditionToggles, More, Opinions, PlanTabs, Steps, headline, planLabel, type Known, type PlanStep } from '../components/PlanParts';
 import { RecapSheet } from '../components/RecapSheet';
 import { SectionSheet } from '../components/SectionSheet';
 import { SemesterSim } from '../components/SemesterSim';
 import { SchoolTag } from '../components/SyllabusItems';
 import { TimetableGrid, courseColors, findSection } from '../components/TimetableGrid';
 import { UploadSheet, type UploadKind } from '../components/UploadSheet';
-import { C, DAYS, KIND_NAME, ROLES, isTime } from '../theme';
+import { C, DAYS, KIND_NAME, PANEL, ROLES, isTime, toDate } from '../theme';
 import { Btn, Card, Chip, ErrorBox, Field, H, Loading, Page, Row, Stepper, Sub, T, Tag, Toggle } from '../ui';
 import { Text } from '../text';
 
 const same = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
 const toggle = <V,>(list: V[], v: V) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
-export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed, onSettings, onFull }: { version: number; mode: Mode | null; collecting: boolean; onChanged: () => void; onConfirmed: () => void; onSettings: () => void; onFull: (full: boolean) => void }) {
+export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }: { version: number; mode: Mode | null; collecting: boolean; onChanged: () => void; onConfirmed: () => void }) {
   const [step, setStep] = useState<PlanStep>('조건');
   const [known, setKnown] = useState<Known | null>(null); // 스위치를 꺼도 다시 켤 수 있게 원래 값을 기억한다
   const local = useRef<Profile | null>(null);
@@ -27,7 +27,7 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed, 
   const [more, setMore] = useState(false);
   const [forecast, setForecast] = useState<{ key: string; data: Forecast } | null>(null);
   // 바쁜 주는 화면 전체를 쓴다. 하단 탭은 App 이 숨긴다.
-  useEffect(() => { onFull(step === '바쁜 주'); setMore(false); }, [step, onFull]);
+  useEffect(() => { setMore(false); }, [step]);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [grad, setGrad] = useState<Graduation | null>(null);
@@ -134,31 +134,32 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed, 
   // 들은 과목을 모르면 필수 과목이 모두 '꼭 들을 과목'으로 나온다. 1학년은 다 가져온 뒤에도 비어 있을 수 있다.
   const unknown = !profile.completedCourses.length && !profile.otherCredits && (collecting || profile.year >= 2);
   const unknownText = collecting ? '들은 과목을 확인하는 중이에요' : '이수 내역을 올리면 알려 드려요';
+  const term = termName(catalog);
   const chosen = plans.findIndex((p) => same(ids, p.sections.map((x) => x.sectionId)));
   const start = () => { saving.current = saving.current.then(() => Api.savePreferences(profile)).then(() => undefined, (e: Error) => setError(e.message)); debate(); };
 
   return (
-    <View style={{ marginHorizontal: 4 }}>
-      {step === '바쁜 주' ? null : (
-        <View style={{ gap: 24, marginBottom: step === '조건' ? 24 : 16 }}>
-          <Row style={{ justifyContent: 'space-between', minHeight: 32 }}>
-            <Text accessibilityRole="header" style={s.title}>수강 계획</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="설정 열기" hitSlop={12} onPress={onSettings} style={{ marginRight: 12 }}><Image source={require('../../assets/icons/settings.png')} tintColor={C.ink} style={{ width: 23, height: 23 }} /></Pressable>
-          </Row>
-          <Steps now={step} open={ids.length > 0 && !committee.running} onGo={setStep} />
-        </View>
-      )}
+    <View style={{ marginHorizontal: 12 }}>
+      <View style={{ gap: 32, marginBottom: 40 }}>
+        <Text accessibilityRole="header" style={s.title}>수강 계획</Text>
+        <Steps now={step} open={ids.length > 0 && !committee.running} onGo={setStep} />
+      </View>
       <ErrorBox message={error} />
       {step === '조건' ? (
         <View style={{ gap: 16 }}>
-          <Text style={s.lead}>이 조건으로{'\n'}찾아볼게요</Text>
+          <Row style={{ justifyContent: 'space-between', paddingHorizontal: 15 }}>
+            <Text style={[s.lead, { flex: 1 }]}>이 조건으로 찾아볼게요.</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="졸업요건 보기" hitSlop={8} onPress={() => setPanel('요건')} style={s.pillBtn}><Text style={s.pillBtnText}>졸업요건</Text></Pressable>
+          </Row>
           <Pressable accessibilityRole="button" accessibilityLabel="졸업요건과 꼭 들을 과목 보기" onPress={() => setPanel('요건')} style={s.must}>
-            <Text style={s.mustLabel}>{grad.groups.length ? '이번 학기에 꼭 들을 과목' : '졸업요건'}</Text>
+            <Text style={s.mustLabel}>{grad.groups.length ? `${term}에 꼭 들을 과목` : '졸업요건'}</Text>
             <Row style={{ flexWrap: 'wrap' }}>
               {unknown && grad.groups.length ? <View style={s.course}><Text style={s.courseText}>{unknownText}</Text></View> : null}
               {unknown ? null : grad.must.map((m) => <View key={m.courseId} style={s.course}><Text style={s.courseText}>{m.name}</Text></View>)}
               {(unknown && grad.groups.length) || grad.must.length ? null : <View style={s.course}><Text style={s.courseText}>{grad.groups.length ? '꼭 들을 과목이 없어요' : '아직 가져온 졸업요건이 없어요'}</Text></View>}
             </Row>
+            {!unknown && grad.notOpen?.length ? <Text style={s.mustLabel}>{notOpenText(catalog)}: {grad.notOpen.join(', ')}</Text> : null}
+            {catalog.semester.basis ? <Text style={s.mustLabel}>{catalog.semester.basis} 시간표로 예상했어요</Text> : null}
           </Pressable>
           <ConditionToggles known={known} profile={profile} onChange={update} />
           <More title={`조건 더 보기 · ${profile.targetCredits}학점, 연강 ${profile.maxConsecutive}개까지`} open={more} onPress={() => setMore(!more)} />
@@ -169,7 +170,7 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed, 
       ) : null}
       {step === '시간표' ? (
         <View style={{ gap: 12 }}>
-          <Text style={s.lead2}>{committee.running ? '세 AI가 시간표를 짜고 있어요' : ids.length ? headline(catalog, ids) : '아직 만든 시간표가 없어요'}</Text>
+          <Text style={[s.lead, { paddingHorizontal: 15 }]}>{committee.running ? '세 AI가 시간표를 짜고 있어요' : ids.length ? headline(catalog, ids) : '아직 만든 시간표가 없어요'}</Text>
           {!committee.running && plans.length ? <PlanTabs labels={plans.map((_, i) => planLabel(catalog, plans, i))} on={chosen} onPick={(i) => setIds(plans[i].sections.map((x) => x.sectionId))} /> : null}
           {gridIds.length ? <View style={s.grid}><TimetableGrid catalog={catalog} ids={gridIds} pinned={pinned} busy={profile.busyBlocks} free={!committee.running} onPress={committee.running ? undefined : setOpen} /></View> : null}
           {committee.running || committee.error || (committee.shown.length && !result) ? <Card><CommitteeLog {...committee} onSkip={committee.skip} /></Card> : null}
@@ -213,7 +214,7 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed, 
       ) : null}
       {step === '바쁜 주' ? (
         <ForecastView catalog={catalog} school={school} ids={ids} result={result} confirmed={same(ids, confirmed)} onIds={setIds} onOpen={setOpen}
-          onConfirm={async () => { await Api.confirm(ids); setConfirmed(ids); setStep('조건'); onChanged(); onConfirmed(); }} onBack={() => setStep('시간표')}
+          onConfirm={async () => { await Api.confirm(ids); setConfirmed(ids); setStep('조건'); onChanged(); onConfirmed(); }}
           onUpload={(sectionId) => setUpload({ kind: 'syllabus', sectionId })} />
       ) : null}
       {open ? (
@@ -231,6 +232,10 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed, 
     </View>
   );
 }
+
+/** 방학에는 다음 학기를 계획한다. */
+const termName = (c: Catalog) => `${toDate(new Date()) < c.semester.firstMonday ? '다음' : '이번'} 학기(${c.semester.name})`;
+const notOpenText = (c: Catalog) => (c.semester.basis ? `남은 필수 중 ${c.semester.basis}에 안 열린 과목` : '남은 필수 중 안 열리는 과목');
 
 function Requirements({ catalog, grad, profile, unknown, onToggle, onNext, onUpload }: { catalog: Catalog; grad: Graduation; profile: Profile; unknown: string | null; onToggle: (id: string) => void; onNext: () => void; onUpload: (kind: UploadKind) => void }) {
   const [editing, setEditing] = useState(false);
@@ -290,8 +295,8 @@ function Requirements({ catalog, grad, profile, unknown, onToggle, onNext, onUpl
         {finder}
       </Card>
       <Card>
-        <H>이번 학기에 꼭 들어야 해요</H>
-        {grad.must.length === 0 ? <Sub>이번 학기에 꼭 들어야 하는 과목은 없어요.</Sub> : null}
+        <H>{termName(catalog)}에 꼭 들어야 해요</H>
+        {grad.must.length === 0 ? <Sub>{termName(catalog)}에 꼭 들어야 하는 과목은 없어요.</Sub> : null}
         {grad.must.map((p, i) => <PickRow key={p.courseId} pick={p} first={i === 0} />)}
       </Card>
       <Card>
@@ -300,6 +305,12 @@ function Requirements({ catalog, grad, profile, unknown, onToggle, onNext, onUpl
         {grad.recommended.slice(0, more ? 8 : 3).map((p, i) => <PickRow key={p.courseId} pick={p} first={i === 0} />)}
         {grad.recommended.length > 3 ? <Btn title={more ? '접기' : `${Math.min(8, grad.recommended.length) - 3}개 더 보기`} tone="soft" onPress={() => setMore(!more)} /> : null}
       </Card>
+      {grad.notOpen?.length ? (
+        <Card>
+          <H>{notOpenText(catalog)}</H>
+          {grad.notOpen.map((name) => <T key={name} style={{ fontWeight: '700' }}>{name}</T>)}
+        </Card>
+      ) : null}
       {grad.blocked.length ? (
         <Card>
           <H>아직 들을 수 없는 과목</H>
@@ -423,8 +434,8 @@ const ro = (w: string) => { const c = w.charCodeAt(w.length - 1) - 0xac00; const
 type Offer = { title: string; done: string; ids: string[]; before: number; after: number };
 
 /** 16주 별자리. 가장 바쁜 주를 보여 주고, 분반을 바꾸면 붉은 별이 작아진다. */
-function ForecastView({ catalog, school, ids, result, confirmed, onIds, onOpen, onConfirm, onBack, onUpload }: {
-  catalog: Catalog; school: SyllabusStatuses; ids: string[]; result: GenerateResult | null; confirmed: boolean; onIds: (ids: string[]) => void; onOpen: (id: string) => void; onConfirm: () => Promise<void>; onBack: () => void; onUpload: (sectionId: string) => void;
+function ForecastView({ catalog, school, ids, result, confirmed, onIds, onOpen, onConfirm, onUpload }: {
+  catalog: Catalog; school: SyllabusStatuses; ids: string[]; result: GenerateResult | null; confirmed: boolean; onIds: (ids: string[]) => void; onOpen: (id: string) => void; onConfirm: () => Promise<void>; onUpload: (sectionId: string) => void;
 }) {
   const [data, setData] = useState<Semester | null>(null);
   const [swaps, setSwaps] = useState<{ key: string; data: SwapResult } | null>(null);
@@ -475,24 +486,21 @@ function ForecastView({ catalog, school, ids, result, confirmed, onIds, onOpen, 
   const order = ['과제', '시험', '퀴즈', '발표'];
   return (
     <View>
-      <Pressable accessibilityRole="button" accessibilityLabel="시간표로 돌아가기" hitSlop={12} onPress={onBack} style={s.back}>
-        <Image source={require('../../assets/icons/back.png')} style={{ width: 22, height: 22 }} /><Text style={s.backText}>수강 계획</Text>
-      </Pressable>
       <Text accessibilityRole="header" style={s.peak}>{!f ? '16주를 내다보고 있어요' : !f.peakHours ? '아직 잡힌 공부량이 없어요' : calmer ? '붉은 별이 작아졌어요' : `${f.peakWeek}주차가 가장 바빠요`}</Text>
       <Text style={s.peakSub}>{missing.length ? `강의계획서가 없는 ${missing.length}과목은 빠졌어요` : '크고 붉을수록 바쁜 주예요'}</Text>
       <ErrorBox message={error} />
-      {f ? <View style={{ marginHorizontal: -20, marginTop: 22 }}><Constellation forecast={f} scale={Math.max(f.peakHours, undo?.offer.before ?? 0)} selected={week} onSelect={setWeek} /></View> : !error ? <Loading label="16주를 내다보는 중" /> : null}
+      {f ? <View style={{ marginHorizontal: -28, marginTop: 22 }}><Constellation forecast={f} scale={Math.max(f.peakHours, undo?.offer.before ?? 0)} selected={week} onSelect={setWeek} /></View> : !error ? <Loading label="16주를 내다보는 중" /> : null}
       {picked ? (
         <Pressable accessibilityRole="button" accessibilityLabel={`${picked.week}주차 마감 ${detail ? '접기' : '펼치기'}`} accessibilityState={{ expanded: detail }} onPress={() => setDetail(!detail)} style={s.week}>
           <Row style={{ justifyContent: 'space-between' }}><Text style={s.weekNo}>{picked.week}주차</Text><Text style={s.weekHours}>{picked.hours}시간</Text></Row>
-          <Text style={s.weekText}>{counts.length ? counts.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([k, n]) => `${k} ${n}개`).join(' + ') : '마감되는 일이 없어요'}</Text>
+          <Text style={s.weekText}>{counts.length ? counts.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([k, n]) => `${k} ${n}개`).join(', ') : '마감되는 일이 없어요'}</Text>
         </Pressable>
       ) : null}
       {picked && detail ? <View style={{ marginTop: 10 }}><Card>{picked.due.length ? picked.due.map((d, i) => <Row key={i} style={{ justifyContent: 'space-between' }}><View style={{ flex: 1 }}><T>{d.course} {d.title}</T><Sub>{KIND_NAME[d.kind]} {d.hours}시간{d.estimated ? ' · 추정' : ''}</Sub></View><Btn title="원문 위치" tone="soft" onPress={() => onOpen(d.sectionId)} /></Row>) : <Sub>이 주에 마감되는 항목은 없어요.</Sub>}</Card></View> : null}
       {undo ? <OfferCard title={undo.offer.done} line={`가장 바쁜 주 ${undo.offer.before}시간 → ${undo.offer.after}시간`} action="되돌리기" onPress={() => { setChanged(null); onIds(undo.from); }} />
         : first ? <OfferCard title={first.title} line={`가장 바쁜 주 ${first.before}시간 → ${first.after}시간`} action="바꾸기" onPress={() => apply(first)} />
         : now && now.currentPeak > 0 ? <OfferCard title="지금 조합이 가장 여유로워요" line="바꿔도 더 줄어들지 않아요" /> : null}
-      <View style={{ marginTop: 28 }}><BigBtn tone="gold" title={confirmed ? '정한 시간표예요' : '이 시간표로 정하기'} disabled={busy || confirmed} onPress={() => void confirm()} /></View>
+      <View style={{ marginTop: 28 }}><BigBtn title={confirmed ? '정한 시간표예요' : '이 시간표로 정하기'} disabled={busy || confirmed} onPress={() => void confirm()} /></View>
       <More title="더 자세히 보기" open={more} onPress={() => setMore(!more)} />
       {more ? (
         <View style={{ gap: 14 }}>
@@ -527,30 +535,28 @@ function OfferCard({ title, line, action, onPress }: { title: string; line: stri
   return (
     <Pressable accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={action ? `${title} ${action}` : title} disabled={!onPress} onPress={onPress} style={s.offer}>
       <View style={{ flex: 1, gap: 3 }}><Text style={s.offerTitle}>{title}</Text><Text style={s.offerLine}>{line}</Text></View>
-      {action ? <Text style={s.offerAction}>{action}</Text> : null}
+      {action ? <View style={s.pillBtn}><Text style={s.pillBtnText}>{action}</Text></View> : null}
     </Pressable>
   );
 }
 
 const s = StyleSheet.create({
-  title: { color: C.ink, fontSize: 26, lineHeight: 32, fontWeight: '800' },
-  lead: { color: C.ink, fontSize: 27, lineHeight: 37, fontWeight: '800' },
-  lead2: { color: C.ink, fontSize: 23, lineHeight: 30, fontWeight: '800' },
-  must: { backgroundColor: PANEL, borderRadius: 24, paddingHorizontal: 20, paddingVertical: 19, gap: 13 },
-  mustLabel: { color: '#CFCADF', fontSize: 14, lineHeight: 18, fontWeight: '600' },
-  course: { minHeight: 37, borderRadius: 19, backgroundColor: '#3A3066', justifyContent: 'center', paddingHorizontal: 14 },
-  courseText: { color: C.ink, fontSize: 15, lineHeight: 19, fontWeight: '700' },
-  grid: { backgroundColor: PANEL, borderRadius: 24, paddingLeft: 14, paddingRight: 18, paddingTop: 10, paddingBottom: 18 },
-  back: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 13, minHeight: 32 },
-  backText: { color: C.ink, fontSize: 19, lineHeight: 24, fontWeight: '800' },
-  peak: { color: C.ink, fontSize: 25, lineHeight: 32, fontWeight: '800', marginTop: 18 },
-  peakSub: { color: '#CFCADF', fontSize: 15, lineHeight: 20, marginTop: 5 },
-  week: { backgroundColor: '#2B2453', borderRadius: 24, paddingHorizontal: 20, paddingVertical: 16, gap: 7, marginTop: 12 },
-  weekNo: { color: C.gold, fontSize: 16, lineHeight: 20, fontWeight: '700' },
-  weekHours: { color: C.ink, fontSize: 16, lineHeight: 20, fontWeight: '800' },
-  weekText: { color: C.ink, fontSize: 22, lineHeight: 28, fontWeight: '800' },
-  offer: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 75, borderRadius: 24, borderWidth: 1, borderColor: C.gold, paddingHorizontal: 20, paddingVertical: 12, marginTop: 12 },
-  offerTitle: { color: C.ink, fontSize: 16, lineHeight: 20, fontWeight: '700' },
-  offerLine: { color: '#CFCADF', fontSize: 14, lineHeight: 18 },
-  offerAction: { color: C.gold, fontSize: 16, lineHeight: 20, fontWeight: '800' },
+  title: { color: C.ink, fontSize: 26, lineHeight: 32, fontWeight: '800', marginLeft: 2 },
+  lead: { color: C.ink, fontSize: 21, lineHeight: 28, fontWeight: '800' },
+  pillBtn: { minHeight: 25, borderRadius: 13, backgroundColor: C.cream, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
+  pillBtnText: { color: C.dark, fontSize: 12, lineHeight: 15, fontWeight: '600' },
+  must: { ...PANEL, paddingHorizontal: 18, paddingVertical: 17, gap: 13 },
+  mustLabel: { color: C.ink, fontSize: 13, lineHeight: 17, fontWeight: '500' },
+  course: { minHeight: 32, borderRadius: 16, backgroundColor: C.main, justifyContent: 'center', paddingHorizontal: 11 },
+  courseText: { color: C.white, fontSize: 14, lineHeight: 18, fontWeight: '600' },
+  grid: { ...PANEL, marginHorizontal: -6, paddingLeft: 8, paddingRight: 10, paddingTop: 10, paddingBottom: 18 },
+  peak: { color: C.ink, fontSize: 21, lineHeight: 28, fontWeight: '800', paddingHorizontal: 15 },
+  peakSub: { color: C.ink, fontSize: 12, lineHeight: 16, marginTop: 4, paddingHorizontal: 17 },
+  week: { ...PANEL, paddingHorizontal: 20, paddingVertical: 16, gap: 7, marginTop: 12 },
+  weekNo: { color: C.gold, fontSize: 15, lineHeight: 19, fontWeight: '700' },
+  weekHours: { color: C.ink, fontSize: 15, lineHeight: 19, fontWeight: '700' },
+  weekText: { color: C.ink, fontSize: 13, lineHeight: 17, fontWeight: '500' },
+  offer: { ...PANEL, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 68, paddingHorizontal: 20, paddingVertical: 12, marginTop: 14 },
+  offerTitle: { color: C.ink, fontSize: 15, lineHeight: 19, fontWeight: '700' },
+  offerLine: { color: C.ink, fontSize: 13, lineHeight: 17 },
 });
