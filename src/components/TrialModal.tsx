@@ -178,7 +178,6 @@ export function TrialModal({ taskId, title, onClose, onDecided }: { taskId: numb
     </>
   ) : trial ? (
     <>
-      {over && !busy && !proposal ? <Btn title="판결 보기" onPress={() => setStage('verdict')} /> : null}
       {over && !busy && !proposal && !blank ? (
         <View style={s.templates}>
           {suggest(asked, trial.facts.fatigue).map((x) => (
@@ -220,7 +219,7 @@ export function TrialModal({ taskId, title, onClose, onDecided }: { taskId: numb
     );
   }
   return (
-    <Page title="미루기 우주 재판" onBack={onClose} footer={footer} follow>
+    <Page title="미루기 우주 재판" onBack={onClose} footer={footer} follow action={over && !busy && !proposal ? { title: '판결 보기', onPress: () => setStage('verdict') } : null}>
       <Text style={s.case}>사건: {title}, 미뤄도 될까?</Text>
       {!trial && !error ? <Loading label="재판을 여는 중" /> : null}
       {items.map((l, i) => {

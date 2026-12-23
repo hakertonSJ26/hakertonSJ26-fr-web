@@ -124,15 +124,18 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 }
 
 /** 화면 전체를 덮는 페이지. Figma 재판·판결 화면처럼 "‹ 제목" 머리와 그라데이션 배경을 쓴다. footer 는 아래에 붙는다. follow 면 내용이 늘 때 끝으로 내려간다(채팅). */
-export function Page({ title, onBack, children, footer, follow }: { title: string; onBack: () => void; children: React.ReactNode; footer?: React.ReactNode; follow?: boolean }) {
+export function Page({ title, onBack, children, footer, follow, action }: { title: string; onBack: () => void; children: React.ReactNode; /** 제목 오른쪽 버튼 */ action?: { title: string; onPress: () => void } | null; footer?: React.ReactNode; follow?: boolean }) {
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const inset = useSafeAreaInsets();
   return (
     <Modal animationType="slide" onRequestClose={onBack}>
       <View style={[s.page, { paddingTop: Math.max(87, inset.top + 16), paddingBottom: Math.max(44, inset.bottom + 10) }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`${title} 닫기`} hitSlop={12} onPress={onBack} style={s.back}>
-          <Text style={s.backText}>{'<'} {title}</Text>
-        </Pressable>
+        <View style={s.top}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${title} 닫기`} hitSlop={12} onPress={onBack} style={{ flexShrink: 1 }}>
+            <Text style={s.backText}>{'<'} {title}</Text>
+          </Pressable>
+          {action ? <Pressable accessibilityRole="button" hitSlop={10} onPress={action.onPress} style={({ pressed }) => [s.action, pressed && { opacity: 0.75 }]}><Text style={s.actionText}>{action.title}</Text></Pressable> : null}
+        </View>
         <ScrollView ref={scroll} onContentSizeChange={() => { if (follow) scroll.current?.scrollToEnd({ animated: true }); }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10, paddingBottom: 24 }}>{children}</ScrollView>
         {footer ? <View style={{ gap: 10, paddingTop: 8 }}>{footer}</View> : null}
       </View>
@@ -142,7 +145,9 @@ export function Page({ title, onBack, children, footer, follow }: { title: strin
 
 const s = StyleSheet.create({
   page: { flex: 1, ...SKY, paddingHorizontal: 30, width: '100%' },
-  back: { alignSelf: 'flex-start', marginBottom: 27, marginLeft: -7 },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 30, marginBottom: 27, marginLeft: -7, marginRight: -2 },
+  action: { minWidth: 74, minHeight: 29, borderRadius: 15, backgroundColor: C.cream, paddingHorizontal: 9, alignItems: 'center', justifyContent: 'center' },
+  actionText: { color: C.dark, fontSize: 14, lineHeight: 18, fontWeight: '700' },
   backText: { color: C.white, fontSize: 24, lineHeight: 30, fontWeight: '800' },
   text: { color: C.ink, fontSize: 16, lineHeight: 23 },
   h: { color: C.ink, fontSize: 19, lineHeight: 26, fontWeight: '800' },
