@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { Api, type Compare, type Task } from '../api';
 import { C } from '../theme';
 import { Btn, ErrorBox, Loading, Row, Sheet, Sub, T } from '../ui';
@@ -36,6 +36,7 @@ export function CompareSheet({ task, onClose, onStart }: { task: Task; onClose: 
           <Btn title="오늘 저녁 작업 시간 잡기" onPress={onStart} />
         </>
       ) : null}
+      {task.link ? <Btn title="과제 페이지 열기" tone="soft" onPress={() => void Linking.openURL(task.link!)} /> : null}
     </Sheet>
   );
 }

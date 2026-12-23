@@ -1,10 +1,11 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import type { Catalog, Placed, Task } from '../api';
 import { C, DAYS, addDays, dateOf, timeOf } from '../theme';
 import { findSection } from './TimetableGrid';
+import { Text } from '../text';
 
-const ROW = 42;
+const ROW = 38.2;
 const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 type Block = { key: string; day: number; from: number; to: number; title: string; color: string; done?: boolean };
 
@@ -34,7 +35,7 @@ export function WeekGrid({ days, tasks, sections, catalog, onPress }: { days: st
   return (
     <View style={{ gap: 10 }}>
       <View style={{ flexDirection: 'row' }}>
-        <View style={{ width: 24, paddingTop: 24 }}>{[...hours, end].map((h) => <Text key={h} style={[s.hour, { height: ROW }]}>{h}</Text>)}</View>
+        <View style={{ width: 26, paddingTop: 13 }}>{[...hours, end].map((h) => <Text key={h} style={[s.hour, { height: ROW }]}>{h}</Text>)}</View>
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: 'row' }}>{Array.from({ length: last }, (_, i) => <Text key={i} style={s.day}>{DAYS[i + 1]}</Text>)}</View>
           <View style={{ height: hours.length * ROW }}>
@@ -48,24 +49,15 @@ export function WeekGrid({ days, tasks, sections, catalog, onPress }: { days: st
           </View>
         </View>
       </View>
-      <View style={s.legend}>
-        {[['수업', C.classBlock], ['작업 시간', C.workBlock], ['개인 일정', C.eventBlock]].map(([name, color]) => (
-          <View key={name} style={s.key}><View style={[s.swatch, { backgroundColor: color }]} /><Text style={s.keyText}>{name}</Text></View>
-        ))}
-      </View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  hour: { fontSize: 11, color: C.sub, textAlign: 'center' },
-  day: { flex: 1, height: 24, textAlign: 'center', fontSize: 12, fontWeight: '600', color: C.sub },
-  rule: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: C.line },
-  block: { position: 'absolute', paddingHorizontal: 1.5 },
-  fill: { flex: 1, borderRadius: 5, padding: 4, overflow: 'hidden' },
-  name: { fontSize: 11, lineHeight: 14, fontWeight: '700', color: C.dark },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
-  key: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  swatch: { width: 10, height: 10, borderRadius: 3 },
-  keyText: { fontSize: 12, color: C.sub },
+  hour: { fontSize: 10, lineHeight: 12, fontWeight: '500', color: C.faint },
+  day: { flex: 1, height: 13, lineHeight: 13, textAlign: 'center', fontSize: 11, fontWeight: '700', color: C.faint },
+  rule: { position: 'absolute', left: 0, right: 0, height: 0.75, backgroundColor: C.faint },
+  block: { position: 'absolute', paddingHorizontal: 2 },
+  fill: { flex: 1, borderRadius: 4, padding: 5, overflow: 'hidden' },
+  name: { fontSize: 10, lineHeight: 12, fontWeight: '700', color: C.text },
 });

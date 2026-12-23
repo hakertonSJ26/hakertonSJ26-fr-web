@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { session } from './session';
 
 export type Kind = 'REPORT' | 'CODING' | 'TEAM' | 'QUIZ' | 'EXAM' | 'PRESENTATION';
 export type TaskType = 'ASSIGNMENT' | 'EXAM' | 'LECTURE' | 'BOOK' | 'NOTICE' | 'EVENT';
@@ -74,7 +75,10 @@ export type CommitteeEvent =
   | { type: 'blocked'; reasons: string[] }
   | { type: 'reset' };
 
-export type Mode = { mode: 'DEMO' | 'REAL'; semester: string; lastSyncAt: string | null; syncError: string | null };
+export type Mode = { mode: 'DEMO' | 'REAL'; semester: string; lastSyncAt: string | null; syncError: string | null; loginRequired: boolean };
+/** 포털에서 받은 학적. classicReading 은 고전독서 인증여부. */
+export type Student = { name: string | null; department: string | null; year: number | null; entryYear: number | null; status: string | null; classicReading: string | null };
+export type CollectState = 'NONE' | 'RUNNING' | 'DONE' | 'FAILED';
 export type SyncResult = { imported: number; removed: number; courses: number; syncedAt: string };
 export type AiStatus = { provider: 'MOCK' | 'CLAUDE' | 'OFF'; model: string | null; calls: number; callLimit: number; estimatedCostUsd: number; spentUsd: number | null; budgetUsd: number };
 export type CommitteeRun = { events: CommitteeEvent[]; next: number; finished: boolean; ai: boolean };
@@ -101,7 +105,7 @@ export type UploadInput = { files: UploadFile[]; text: string };
 
 // --- 화면 흐름 v2 ---
 export type Feed = { key: string; label: string; count: number; done: boolean };
-export type Onboarding = { connected: boolean; connectedAt: string | null; sources: Feed[] };
+export type Onboarding = { connected: boolean; connectedAt: string | null; sources: Feed[]; student: Student | null };
 export type Alert = 'DEADLINE' | 'NOTICE' | 'LAST_CHANCE';
 export type CallSettings = { enabled: boolean; alerts: Alert[]; from: string; until: string; skipDuringClass: boolean };
 export type PendingCall = { ring: boolean; key: string | null; alert: Alert | null; taskId: number | null; title: string | null; reason: string | null };
@@ -120,9 +124,10 @@ const host = Constants.expoConfig?.hostUri?.split(':')[0] || 'localhost';
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? `http://${host}:8080`;
 
 async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const sent = session.token();
   let res: Response;
   try {
-    res = await fetch(API_URL + '/api/v1' + path, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    res = await fetch(API_URL + '/api/v1' + path, { method, headers: { 'Content-Type': 'application/json', ...auth(sent) }, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch {
     throw new Error(OFFLINE);
   }
@@ -130,10 +135,18 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
   if (!res.ok) {
     let reply: any = null;
     try { reply = JSON.parse(text); } catch { /* JSON 이 아닌 오류 화면 */ }
+    expired(reply?.code, sent);
     throw new ApiError(reply?.message ?? '요청을 처리하지 못했어요.', reply?.code);
   }
   return (text ? JSON.parse(text) : null) as T;
 }
+
+const auth = (token: string | null): Record<string, string> => (token ? { Authorization: `Bearer ${token}` } : {});
+/** 늦게 온 옛 토큰의 401 이 새 로그인을 지우지 않게, 보낸 토큰이 지금 것일 때만 끝낸다. */
+const expired = (code: string | undefined, sent: string | null) => { if (code === 'LOGIN_REQUIRED' && sent && sent === session.token()) session.end(); };
+
+/** 비밀번호를 암호화하지 않고 인터넷으로 보내지 않는다. 이 컴퓨터와 같은 와이파이의 개발 서버만 http 를 허용한다. */
+const safe = /^https:/.test(API_URL) || /^http:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(API_URL);
 
 const OFFLINE = '서버에 연결하지 못했어요. 서버가 켜져 있고 같은 와이파이인지 확인해 주세요.';
 
@@ -155,12 +168,14 @@ function post<T>(path: string, body: FormData | string, signal: AbortSignal, tim
     const xhr = new XMLHttpRequest();
     xhr.open('POST', API_URL + '/api/v1' + path);
     if (typeof body === 'string') xhr.setRequestHeader('Content-Type', 'application/json');
+    const sent = session.token();
+    Object.entries(auth(sent)).forEach(([k, v]) => xhr.setRequestHeader(k, v));
     xhr.timeout = timeout;
     xhr.onload = () => {
       let reply: any = null;
       try { reply = JSON.parse(xhr.responseText); } catch { /* JSON 이 아닌 오류 화면 */ }
       if (xhr.status >= 200 && xhr.status < 300 && reply) resolve(reply as T);
-      else reject(new ApiError(reply?.message ?? failed, reply?.code));
+      else { expired(reply?.code, sent); reject(new ApiError(reply?.message ?? failed, reply?.code)); }
     };
     xhr.onerror = () => reject(new Error(OFFLINE));
     xhr.ontimeout = () => reject(new Error(timedOut));
@@ -171,6 +186,13 @@ function post<T>(path: string, body: FormData | string, signal: AbortSignal, tim
 
 export const Api = {
   mode: () => api<Mode>('GET', '/mode'),
+  /** 학번과 비밀번호는 이 요청에만 쓴다. */
+  login: async (studentId: string, password: string) => {
+    if (!safe) throw new Error('안전하지 않은 주소(http)라서 비밀번호를 보내지 않았어요. 서버를 https 로 열어 주세요.');
+    return api<{ token: string; student: Student }>('POST', '/auth/login', { studentId, password });
+  },
+  collectProgress: () => api<{ ecampus: CollectState; library: CollectState }>('GET', '/auth/progress'),
+  logout: () => api<void>('POST', '/auth/logout'),
   sync: () => api<SyncResult>('POST', '/sync'),
   aiStatus: () => api<AiStatus>('GET', '/ai/status'),
   extractSyllabus: (sectionId: string, input: UploadInput, signal: AbortSignal) => upload<SyllabusDraft>('/extract/syllabus', input, signal, { sectionId }),

@@ -1,7 +1,8 @@
 import React, { useRef } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { C, SKY } from './theme';
+import { C, GLASS, SKY } from './theme';
+import { Text, TextInput } from './text';
 
 export function T({ children, style, lines }: { children: React.ReactNode; style?: StyleProp<TextStyle>; lines?: number }) {
   return <Text style={[s.text, style]} numberOfLines={lines}>{children}</Text>;
@@ -10,20 +11,21 @@ export const H = ({ children }: { children: React.ReactNode }) => <Text accessib
 export const Sub = ({ children, style }: { children: React.ReactNode; style?: StyleProp<TextStyle> }) => <Text style={[s.sub, style]}>{children}</Text>;
 export const Card = ({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) => <View style={[s.card, style]}>{children}</View>;
 /** 일정 한 줄. 할 일은 보라(main), 정해진 일정이나 끝난 일은 크림색(cream). done 은 오늘 끝낸 일(보라 테두리). */
-export function Pill({ tone, left, right, title, lines = [], struck, done, children }: { tone: 'main' | 'cream'; left?: React.ReactNode; right?: React.ReactNode; title: string; lines?: (string | null | false | undefined)[]; struck?: boolean; done?: boolean; children?: React.ReactNode }) {
+export function Pill({ tone, left, right, title, lines = [], struck, done, onPress, label, children }: { tone: 'main' | 'cream'; left?: React.ReactNode; right?: React.ReactNode; title: string; lines?: (string | null | false | undefined)[]; struck?: boolean; done?: boolean; onPress?: () => void; label?: string; children?: React.ReactNode }) {
   const main = tone === 'main';
+  const muted = done ? C.done : C.darkSub;
   return (
-    <View style={[s.pill, { backgroundColor: main ? C.main : C.cream }, done && { borderWidth: 2, borderColor: C.main }]}>
-      <View style={s.row}>
+    <View style={[s.pill, !!left && s.pillLeft, { backgroundColor: main ? C.main : C.cream }, done && { boxShadow: `inset 0 0 0 2px ${C.main}` }]}>
+      {/* 알약 전체를 누르는 버튼. 안의 작은 버튼과 겹치지 않게 뒤에 깐다. */}
+      {onPress ? <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={StyleSheet.absoluteFill} /> : null}
+      <View pointerEvents="box-none" style={[s.row, { gap: 10 }]}>
         {left}
-        <View style={{ flex: 1, gap: 1 }}>
-          <View style={s.row}>
-            <Text style={[s.pillTitle, { flex: 1 }, { color: main ? C.ink : C.dark }, struck && { textDecorationLine: 'line-through', color: C.darkSub }, done && { color: C.darkSub }]}>{title}</Text>
-            {right}
-          </View>
-          {lines.filter(Boolean).map((x, i) => <Text key={i} style={[s.pillText, { color: main ? C.ink : C.darkSub }]}>{x}</Text>)}
+        <View pointerEvents={onPress ? 'none' : 'auto'} style={{ flex: 1, gap: 3 }}>
+            <Text style={[s.pillTitle, { color: main ? C.ink : muted }, struck && { textDecorationLine: 'line-through' }, !!right && { paddingRight: 52 }]}>{title}</Text>
+          {lines.filter(Boolean).map((x, i) => <Text key={i} style={[s.pillText, { color: main ? C.ink : muted }, !!right && i === 0 && { paddingRight: 44 }]}>{x}</Text>)}
         </View>
       </View>
+      {right ? <View pointerEvents="box-none" style={left ? s.pillTop : s.pillMiddle}>{right}</View> : null}
       {children}
     </View>
   );
@@ -32,7 +34,7 @@ export function Pill({ tone, left, right, title, lines = [], struck, done, child
 export function MiniBtn({ title, onPress, on = 'main' }: { title: string; onPress: () => void; on?: 'main' | 'cream' }) {
   return (
     <Pressable accessibilityRole="button" hitSlop={8} onPress={onPress} style={({ pressed }) => [s.mini, { backgroundColor: on === 'main' ? C.cream : C.quiet, opacity: pressed ? 0.7 : 1 }]}>
-      <Text style={{ fontSize: 13, fontWeight: '700', color: on === 'main' ? C.dark : C.ink }}>{title}</Text>
+      <Text style={{ fontSize: 11, lineHeight: 14, fontWeight: '700', color: on === 'main' ? C.deep : C.ink }}>{title}</Text>
     </Pressable>
   );
 }
@@ -82,8 +84,8 @@ export function Toggle({ label, value, onChange }: { label: string; value: boole
 
 export function Field({ label, error, style, ...props }: TextInputProps & { label: string; error?: string }) {
   return (
-    <View style={[{ gap: 4 }, style]}>
-      <Sub>{label}</Sub>
+    <View style={[{ gap: 5 }, style]}>
+      <Text style={s.label}>{label}</Text>
       <TextInput accessibilityLabel={label} placeholderTextColor="#A9A3C4" style={[s.input, props.multiline && { minHeight: 110, paddingTop: 10, textAlignVertical: 'top' }, !!error && { borderColor: C.danger }]} {...props} />
       {error ? <Text style={{ color: C.danger, fontSize: 13 }}>{error}</Text> : null}
     </View>
@@ -117,11 +119,11 @@ export function Page({ title, onBack, children, footer, follow }: { title: strin
   const inset = useSafeAreaInsets();
   return (
     <Modal animationType="slide" onRequestClose={onBack}>
-      <View style={[s.page, { paddingTop: 36 + inset.top, paddingBottom: 20 + inset.bottom }]}>
+      <View style={[s.page, { paddingTop: Math.max(87, inset.top + 16), paddingBottom: Math.max(44, inset.bottom + 10) }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={`${title} 닫기`} hitSlop={12} onPress={onBack} style={s.back}>
-          <Text style={s.backText}>‹ {title}</Text>
+          <Text style={s.backText}>{'<'} {title}</Text>
         </Pressable>
-        <ScrollView ref={scroll} onContentSizeChange={() => { if (follow) scroll.current?.scrollToEnd({ animated: true }); }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 14, paddingBottom: 24 }}>{children}</ScrollView>
+        <ScrollView ref={scroll} onContentSizeChange={() => { if (follow) scroll.current?.scrollToEnd({ animated: true }); }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10, paddingBottom: 24 }}>{children}</ScrollView>
         {footer ? <View style={{ gap: 10, paddingTop: 8 }}>{footer}</View> : null}
       </View>
     </Modal>
@@ -129,27 +131,31 @@ export function Page({ title, onBack, children, footer, follow }: { title: strin
 }
 
 const s = StyleSheet.create({
-  page: { flex: 1, ...SKY, paddingHorizontal: 28, width: '100%' },
-  back: { alignSelf: 'flex-start', marginBottom: 18, marginLeft: -6 },
-  backText: { color: C.white, fontSize: 25, lineHeight: 32, fontWeight: '800' },
+  page: { flex: 1, ...SKY, paddingHorizontal: 30, width: '100%' },
+  back: { alignSelf: 'flex-start', marginBottom: 27, marginLeft: -7 },
+  backText: { color: C.white, fontSize: 24, lineHeight: 30, fontWeight: '800' },
   text: { color: C.ink, fontSize: 16, lineHeight: 23 },
   h: { color: C.ink, fontSize: 19, lineHeight: 26, fontWeight: '800' },
   sub: { color: C.sub, fontSize: 14, lineHeight: 20 },
-  card: { backgroundColor: C.card, borderRadius: 28, borderWidth: 1, borderColor: C.edge, padding: 18, gap: 10 },
-  pill: { borderRadius: 28, paddingVertical: 12, paddingHorizontal: 18, gap: 10 },
-  pillTitle: { fontSize: 16, lineHeight: 22, fontWeight: '700' },
-  pillText: { fontSize: 14, lineHeight: 19 },
-  mini: { minHeight: 30, borderRadius: 15, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  card: { backgroundColor: C.card, borderRadius: 29, ...GLASS, padding: 18, gap: 10 },
+  pill: { borderRadius: 28, minHeight: 60, justifyContent: 'center', paddingVertical: 11, paddingHorizontal: 18, gap: 8 },
+  pillLeft: { borderRadius: 40, minHeight: 80, paddingLeft: 14 },
+  pillTop: { position: 'absolute', right: 30, top: 12 },
+  pillMiddle: { position: 'absolute', right: 14, top: 0, bottom: 0, justifyContent: 'center' },
+  pillTitle: { fontSize: 15, lineHeight: 17, fontWeight: '800' },
+  pillText: { fontSize: 13, lineHeight: 15, fontWeight: '500' },
+  mini: { minHeight: 20, borderRadius: 10, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  btn: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
-  btnText: { fontSize: 16, fontWeight: '700' },
+  btn: { minHeight: 45, borderRadius: 23, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
+  btnText: { fontSize: 15, lineHeight: 19, fontWeight: '700' },
   chip: { minHeight: 40, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.inset, paddingHorizontal: 14, justifyContent: 'center' },
   chipText: { color: C.ink, fontSize: 15, fontWeight: '600' },
   tag: { borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 },
   tagText: { fontSize: 12, fontWeight: '700' },
   step: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.inset, alignItems: 'center', justifyContent: 'center' },
   stepText: { fontSize: 22, color: C.ink },
-  input: { minHeight: 44, borderWidth: 1, borderColor: C.line, borderRadius: 16, paddingHorizontal: 14, fontSize: 16, color: C.ink, backgroundColor: C.inset },
+  label: { color: C.ink, fontSize: 13, lineHeight: 16, fontWeight: '700', marginLeft: 3 },
+  input: { minHeight: 45, borderWidth: 1, borderColor: 'transparent', borderRadius: 23, ...GLASS, paddingHorizontal: 16, fontSize: 15, fontWeight: '700', color: C.ink, backgroundColor: C.field, outlineColor: C.gold },
   error: { backgroundColor: C.dangerSoft, borderRadius: 16, padding: 12 },
   backdrop: { flex: 1, backgroundColor: 'rgba(8,6,18,0.65)', justifyContent: 'flex-end', alignItems: 'center' },
   sheet: { backgroundColor: C.sheet, borderTopLeftRadius: 29, borderTopRightRadius: 29, borderTopWidth: 1, borderColor: C.edge, padding: 18, maxHeight: '88%', width: '100%', maxWidth: 720 },

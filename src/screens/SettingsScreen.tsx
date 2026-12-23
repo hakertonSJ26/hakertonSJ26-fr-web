@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { Api, API_URL, type Alert, type CallSettings, type AiStatus, type Catalog, type Forecast, type Mode, type Persona, type Profile } from '../api';
+import { Api, API_URL, type Alert, type CallSettings, type AiStatus, type Catalog, type Forecast, type Mode, type Persona, type Profile, type Student } from '../api';
+import { session } from '../session';
 import { C, addDays, dateOf, isDate, isTime, shortDate, timeOf } from '../theme';
 import { Btn, Card, Chip, ErrorBox, Field, H, Loading, Row, Stepper, Sub, T, Toggle } from '../ui';
 
@@ -63,6 +64,7 @@ export function SettingsScreen({ version, today, mode, onChanged, onReset, onCal
         <Stepper label="하루에 쓸 수 있는 시간" value={profile.dailyStudyHours} min={1} max={12} unit="시간" onChange={(dailyStudyHours) => save({ dailyStudyHours })} />
         <Stepper label="한 주에 감당할 수 있는 시간" value={profile.weeklyCapacity} min={5} max={50} unit="시간" onChange={(weeklyCapacity) => save({ weeklyCapacity })} />
       </Card>
+      {mode?.loginRequired ? <AccountCard /> : null}
       {real ? (
         <Card>
           <H>학교 정보</H>
@@ -94,6 +96,25 @@ export function SettingsScreen({ version, today, mode, onChanged, onReset, onCal
       </Card> : null}
       {tools ? <Sub style={{ textAlign: 'center' }}>연결된 서버 {API_URL}</Sub> : null}
     </View>
+  );
+}
+
+/** 포털로 로그인한 계정. */
+function AccountCard() {
+  const [me, setMe] = useState<Student | null>(null);
+  useEffect(() => { Api.onboarding().then((o) => setMe(o.student), () => undefined); }, []);
+  const logout = async () => {
+    try { await Api.logout(); } catch { /* 서버에 닿지 않아도 이 기기에서는 로그아웃한다 */ }
+    session.end();
+  };
+  return (
+    <Card>
+      <H>학교 계정</H>
+      {me ? <T>{[me.name, me.department, me.year ? `${me.year}학년` : null, me.status].filter(Boolean).join(' · ')}</T> : null}
+      {me?.classicReading ? <Sub>고전독서 인증: {me.classicReading}</Sub> : null}
+      <Sub>비밀번호를 저장하지 않아서 과제·강의·대출 도서는 로그인할 때만 새로 가져와요. 새로 가져오려면 다시 로그인해 주세요.</Sub>
+      <Btn title="로그아웃" tone="soft" onPress={() => void logout()} />
+    </Card>
   );
 }
 

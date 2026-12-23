@@ -1,11 +1,14 @@
 import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 import * as Speech from 'expo-speech';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
+import { Image, Modal, Pressable, type ImageSourcePropType, StyleSheet, Vibration, View } from 'react-native';
 import { Api, type Briefing, type PendingCall } from '../api';
-import { C, shortDate, dateOf, timeOf, SKY } from '../theme';
+import { C, GLASS, shortDate, dateOf, timeOf, SKY } from '../theme';
 import { CallBadge } from './CallBadge';
+import { Text } from '../text';
 
+const CLOSE = require('../../assets/icons/close.png');
+const PHONE = require('../../assets/icons/phone.png');
 const ANSWER_WAIT_MS = 8000;
 type Stage = 'ringing' | 'talking' | 'asking' | 'ending';
 
@@ -118,11 +121,11 @@ export function CallScreen({ ring, pending, onClose, onEdit }: { ring: boolean; 
         <CallBadge state={stage === 'ringing' ? (pending?.ring ? '놓치면 안 되는 일정 1건' : '일정이가 전화했어요') : '일정이와 통화 중'} />
         <Text accessibilityLiveRegion="polite" style={s.line}>{error ?? (stage === 'ringing' ? '' : text || '브리핑을 준비하고 있어요')}</Text>
         {stage === 'ringing' ? (
-          <View style={s.buttons}><Round icon="✕" title="거절" color={C.reject} onPress={onClose} /><Round icon="✆" title="받기" color={C.accept} onPress={() => setStage('talking')} /></View>
+          <View style={s.buttons}><Round icon={CLOSE} title="거절" color={C.reject} onPress={onClose} /><Round icon={PHONE} title="받기" color={C.accept} onPress={() => setStage('talking')} /></View>
         ) : stage === 'asking' ? (
           <View style={s.buttons}><Round title="아니요" color="#5D5490" onPress={() => void answer(false)} /><Round title="네" color={C.accept} onPress={() => void answer(true)} /></View>
         ) : (
-          <View style={[s.buttons, { justifyContent: 'center' }]}><Round icon="✕" title="끊기" color={C.reject} onPress={onClose} /></View>
+          <View style={[s.buttons, { justifyContent: 'center' }]}><Round icon={CLOSE} title="끊기" color={C.reject} onPress={onClose} /></View>
         )}
       </View>
     </Modal>
@@ -130,22 +133,22 @@ export function CallScreen({ ring, pending, onClose, onEdit }: { ring: boolean; 
 }
 
 /** icon 이 있으면 Figma 처럼 글자 없는 둥근 아이콘 버튼, 없으면 글자 버튼. */
-function Round({ title, color, onPress, icon }: { title: string; color: string; onPress: () => void; icon?: string }) {
+function Round({ title, color, onPress, icon }: { title: string; color: string; onPress: () => void; icon?: ImageSourcePropType }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [icon ? s.icon : s.round, { backgroundColor: color, opacity: pressed ? 0.7 : 1 }]}>
-      <Text style={icon ? s.iconText : s.roundText}>{icon ?? title}</Text>
+      {icon ? <Image source={icon} style={s.iconImage} /> : <Text style={s.roundText}>{title}</Text>}
     </Pressable>
   );
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, ...SKY, alignItems: 'center', justifyContent: 'space-between', paddingTop: 60, paddingBottom: 88, paddingHorizontal: 28 },
+  screen: { flex: 1, ...SKY, alignItems: 'center', justifyContent: 'space-between', paddingTop: 163, paddingBottom: 88 },
   name: { color: C.ink, fontSize: 32, fontWeight: '800' },
   state: { color: C.ink, fontSize: 17 },
-  line: { color: C.ink, fontSize: 24, lineHeight: 35, fontWeight: '700', textAlign: 'center', minHeight: 140, maxWidth: 560 },
-  buttons: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%', maxWidth: 300, gap: 24 },
-  icon: { width: 68, height: 68, borderRadius: 34, alignItems: 'center', justifyContent: 'center' },
-  iconText: { color: C.white, fontSize: 34, lineHeight: 38, fontWeight: '400' },
+  line: { color: C.ink, fontSize: 22, lineHeight: 31, fontWeight: '700', textAlign: 'center', paddingHorizontal: 28, maxWidth: 560 },
+  buttons: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: 277, gap: 24 },
+  icon: { width: 68, height: 68, borderRadius: 34, ...GLASS, alignItems: 'center', justifyContent: 'center' },
+  iconImage: { width: 34, height: 34 },
   round: { width: 88, height: 88, borderRadius: 44, alignItems: 'center', justifyContent: 'center' },
   roundText: { color: C.white, fontSize: 16, fontWeight: '800', textAlign: 'center' },
 });

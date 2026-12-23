@@ -1,9 +1,11 @@
 import Slider from '@react-native-community/slider';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
-import { Api, type Inferred, type Catalog, type Future, type GenerateResult, type Graduation, type Mode, type Profile, type Semester, type SwapResult, type SyllabusStatuses, type Weights } from '../api';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Api, type Catalog, type Forecast, type Future, type GenerateResult, type Graduation, type Mode, type Profile, type Semester, type SwapResult, type SyllabusStatuses, type Weights } from '../api';
 import { CommitteeLog, useCommittee } from '../components/Committee';
+import { Constellation } from '../components/Constellation';
 import { LoadChart } from '../components/LoadChart';
+import { BigBtn, ConditionToggles, More, Opinions, PANEL, PlanTabs, Steps, headline, planLabel, type Known, type PlanStep } from '../components/PlanParts';
 import { RecapSheet } from '../components/RecapSheet';
 import { SectionSheet } from '../components/SectionSheet';
 import { SemesterSim } from '../components/SemesterSim';
@@ -11,15 +13,21 @@ import { SchoolTag } from '../components/SyllabusItems';
 import { TimetableGrid, courseColors, findSection } from '../components/TimetableGrid';
 import { UploadSheet, type UploadKind } from '../components/UploadSheet';
 import { C, DAYS, KIND_NAME, ROLES, isTime } from '../theme';
-import { Btn, Card, Chip, ErrorBox, Field, H, Loading, Row, Stepper, Sub, T, Tag, Toggle } from '../ui';
+import { Btn, Card, Chip, ErrorBox, Field, H, Loading, Page, Row, Stepper, Sub, T, Tag, Toggle } from '../ui';
+import { Text } from '../text';
 
-type Step = '요건' | '조건' | '시간표' | '예보';
-const STEPS: Step[] = ['요건', '조건', '시간표', '예보'];
 const same = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
 const toggle = <V,>(list: V[], v: V) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
-export function PlanScreen({ version, mode, onChanged, onConfirmed }: { version: number; mode: Mode | null; onChanged: () => void; onConfirmed: () => void }) {
-  const [step, setStep] = useState<Step>('요건');
+export function PlanScreen({ version, mode, onChanged, onConfirmed, onSettings, onFull }: { version: number; mode: Mode | null; onChanged: () => void; onConfirmed: () => void; onSettings: () => void; onFull: (full: boolean) => void }) {
+  const [step, setStep] = useState<PlanStep>('조건');
+  const [known, setKnown] = useState<Known | null>(null); // 스위치를 꺼도 다시 켤 수 있게 원래 값을 기억한다
+  const local = useRef<Profile | null>(null);
+  const [panel, setPanel] = useState<'요건' | null>(null);
+  const [more, setMore] = useState(false);
+  const [forecast, setForecast] = useState<{ key: string; data: Forecast } | null>(null);
+  // 바쁜 주는 화면 전체를 쓴다. 하단 탭은 App 이 숨긴다.
+  useEffect(() => { onFull(step === '바쁜 주'); setMore(false); }, [step, onFull]);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [grad, setGrad] = useState<Graduation | null>(null);
@@ -44,7 +52,12 @@ export function PlanScreen({ version, mode, onChanged, onConfirmed }: { version:
     try {
       const [c, p, g, cur] = await Promise.all([Api.catalog(), Api.profile(), Api.graduation(), Api.current()]);
       setCatalog(c);
-      setProfile(p);
+      // 처음에는 지난 시간표로 추론한 조건을 채운다. 그 뒤로는 화면에서 고른 조건을 지킨다.
+      const mine = local.current;
+      const next = mine ? { ...p, avoidBefore: mine.avoidBefore, freeDays: mine.freeDays, busyBlocks: mine.busyBlocks, targetCredits: mine.targetCredits, maxConsecutive: mine.maxConsecutive } : await Api.inferred().then((x) => x.profile, () => p);
+      local.current = next;
+      setProfile(next);
+      setKnown((k) => k ?? { avoidBefore: next.avoidBefore.slice(0, 5) > '00:00' ? next.avoidBefore : '10:00', freeDays: next.freeDays.length ? next.freeDays : [5], busyBlocks: next.busyBlocks });
       setGrad(g);
       const now = cur.sections.map((x) => x.sectionId);
       setConfirmed(now);
@@ -68,8 +81,14 @@ export function PlanScreen({ version, mode, onChanged, onConfirmed }: { version:
   /** 바꾼 순서대로 저장되도록 앞선 저장이 끝난 뒤에 보낸다. */
   const update = (patch: Partial<Profile>, refreshGrad = false) => {
     if (!profile) return;
-    const next = { ...profile, ...patch };
+    const next = { ...(local.current ?? profile), ...patch };
+    local.current = next;
     setProfile(next);
+    setKnown((k) => k && {
+      avoidBefore: next.avoidBefore.slice(0, 5) > '00:00' ? next.avoidBefore : k.avoidBefore,
+      freeDays: [...new Set([...k.freeDays, ...next.freeDays])].sort(),
+      busyBlocks: [...k.busyBlocks, ...next.busyBlocks.filter((b) => !k.busyBlocks.some((x) => x.label === b.label && x.day === b.day && x.start === b.start && x.end === b.end))],
+    });
     saving.current = saving.current.then(() => Api.saveProfile(next)).then(async () => { if (refreshGrad) setGrad(await Api.graduation()); setError(null); }).catch((e: Error) => setError(e.message));
   };
   const debate = (p = profile, pins = pinned, out = excluded) => {
@@ -81,13 +100,22 @@ export function PlanScreen({ version, mode, onChanged, onConfirmed }: { version:
     void committee.start(p, pins, out);
   };
 
+  // 직접 바꾼 시간표도 학점 AI가 말할 수 있게 공부량을 다시 계산한다.
+  const idsKey = ids.join();
+  useEffect(() => {
+    if (!idsKey || step !== '시간표') return;
+    let live = true;
+    Api.semester(idsKey.split(',')).then((d) => { if (live) setForecast({ key: idsKey, data: d.forecast }); }, () => undefined);
+    return () => { live = false; };
+  }, [idsKey, step, catalog]);
+
   // 한 과목은 한 분반만 고정할 수 있으므로, 같은 과목의 다른 고정은 함께 푼다.
   const pinsWithout = (sectionId: string) => {
     const course = catalog && findSection(catalog, sectionId)?.course;
     return pinned.filter((id) => !course?.sections.some((x) => x.id === id));
   };
 
-  if (!catalog || !profile || !grad) return error ? <View style={{ gap: 12 }}><ErrorBox message={error} /><Btn title="다시 불러오기" onPress={() => void load()} /></View> : <Loading label="수강 정보를 불러오는 중" />;
+  if (!catalog || !profile || !grad || !known) return error ? <View style={{ gap: 12 }}><ErrorBox message={error} /><Btn title="다시 불러오기" onPress={() => void load()} /></View> : <Loading label="수강 정보를 불러오는 중" />;
 
   const placed = committee.shown.flatMap((e) => (e.type === 'place' ? [e.section.sectionId] : []));
   const gridIds = committee.running ? placed : ids;
@@ -100,16 +128,52 @@ export function PlanScreen({ version, mode, onChanged, onConfirmed }: { version:
     else setStale(true);
   };
 
+  /** iOS 는 창이 닫히는 중에 새 창을 띄우지 못해 잠깐 기다린다. */
+  const openUpload = (kind: UploadKind) => { setPanel(null); setTimeout(() => setUpload({ kind }), 400); };
+  const plans = result?.plans ?? [];
+  const chosen = plans.findIndex((p) => same(ids, p.sections.map((x) => x.sectionId)));
+  const start = () => { saving.current = saving.current.then(() => Api.saveProfile(profile)).then(() => undefined, (e: Error) => setError(e.message)); debate(); };
+
   return (
-    <View style={{ gap: 14 }}>
-      <Row style={{ justifyContent: 'space-between' }}><H>{catalog.semester.name} 수강 계획</H><Btn title="결산" tone="soft" onPress={() => setRecap(true)} /></Row>
-      <Row style={{ flexWrap: 'wrap' }}>{STEPS.map((x) => <Chip key={x} title={x} on={step === x} onPress={() => setStep(x)} />)}</Row>
+    <View style={{ marginHorizontal: 4 }}>
+      {step === '바쁜 주' ? null : (
+        <View style={{ gap: 24, marginBottom: step === '조건' ? 24 : 16 }}>
+          <Row style={{ justifyContent: 'space-between', minHeight: 32 }}>
+            <Text accessibilityRole="header" style={s.title}>수강 계획</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="설정 열기" hitSlop={12} onPress={onSettings} style={{ marginRight: 12 }}><Image source={require('../../assets/icons/settings.png')} tintColor={C.ink} style={{ width: 23, height: 23 }} /></Pressable>
+          </Row>
+          <Steps now={step} open={ids.length > 0 && !committee.running} onGo={setStep} />
+        </View>
+      )}
       <ErrorBox message={error} />
-      {step === '요건' ? <Requirements catalog={catalog} grad={grad} profile={profile} onToggle={(id) => update({ completedCourses: toggle(profile.completedCourses, id) }, true)} onNext={() => setStep('조건')} onUpload={(kind) => setUpload({ kind })} /> : null}
-      {step === '조건' ? <InferredCard onApply={(p) => { setProfile(p); saving.current = saving.current.then(() => Api.saveProfile(p)).catch((e: Error) => setError(e.message)); debate(p); }} /> : null}
-      {step === '조건' ? <Conditions catalog={catalog} profile={profile} onChange={update} onStart={() => debate()} busy={committee.running && !demo} /> : null}
+      {step === '조건' ? (
+        <View style={{ gap: 16 }}>
+          <Text style={s.lead}>이 조건으로{'\n'}찾아볼게요</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="졸업요건과 꼭 들을 과목 보기" onPress={() => setPanel('요건')} style={s.must}>
+            <Text style={s.mustLabel}>{grad.groups.length ? '이번 학기에 꼭 들을 과목' : '졸업요건을 올리면 꼭 들을 과목을 알려 드려요'}</Text>
+            <Row style={{ flexWrap: 'wrap' }}>
+              {grad.must.map((m) => <View key={m.courseId} style={s.course}><Text style={s.courseText}>{m.name}</Text></View>)}
+              {grad.must.length ? null : <View style={s.course}><Text style={s.courseText}>{grad.groups.length ? '꼭 들을 과목이 없어요' : '졸업요건 올리기'}</Text></View>}
+            </Row>
+          </Pressable>
+          <ConditionToggles known={known} profile={profile} onChange={update} />
+          <More title={`조건 더 보기 · ${profile.targetCredits}학점, 연강 ${profile.maxConsecutive}개까지`} open={more} onPress={() => setMore(!more)} />
+          {more ? <Conditions catalog={catalog} profile={profile} onChange={update} /> : null}
+          {more ? <Btn title="지난 학기 결산 보기" tone="soft" onPress={() => setRecap(true)} /> : null}
+          <View style={{ marginTop: more ? 0 : 20 }}><BigBtn title={committee.running && !demo ? '시간표를 찾는 중이에요' : '시간표 찾기'} disabled={committee.running && !demo} onPress={start} /></View>
+        </View>
+      ) : null}
       {step === '시간표' ? (
-        <>
+        <View style={{ gap: 12 }}>
+          <Text style={s.lead2}>{committee.running ? '세 AI가 시간표를 짜고 있어요' : ids.length ? headline(catalog, ids) : '아직 만든 시간표가 없어요'}</Text>
+          {!committee.running && plans.length ? <PlanTabs labels={plans.map((_, i) => planLabel(catalog, plans, i))} on={chosen} onPick={(i) => setIds(plans[i].sections.map((x) => x.sectionId))} /> : null}
+          {gridIds.length ? <View style={s.grid}><TimetableGrid catalog={catalog} ids={gridIds} pinned={pinned} busy={profile.busyBlocks} free={!committee.running} onPress={committee.running ? undefined : setOpen} /></View> : null}
+          {committee.running || committee.error || (committee.shown.length && !result) ? <Card><CommitteeLog {...committee} onSkip={committee.skip} /></Card> : null}
+          {!committee.running && ids.length ? <Opinions catalog={catalog} ids={ids} grad={grad} forecast={plans[chosen]?.forecast ?? (forecast?.key === idsKey ? forecast.data : null)} /> : null}
+          {!committee.running && ids.length ? <View style={{ marginTop: 4 }}><BigBtn title="바쁜 주 미리 보기" onPress={() => setStep('바쁜 주')} /></View> : null}
+          {!committee.running && !ids.length ? <BigBtn title="조건 다시 고르기" onPress={() => setStep('조건')} /> : null}
+          {committee.running ? null : <More title={pinned.length || excluded.length ? `우선순위 바꾸기 · 고정 ${pinned.length}개, 뺀 과목 ${excluded.length}개` : '우선순위 바꾸고 다시 찾기'} open={more} onPress={() => setMore(!more)} />}
+          {more && !committee.running ? <>
           <Card>
             <H>위원회 우선순위</H>
             {(['grad', 'life', 'grade'] as const).map((key) => {
@@ -124,24 +188,11 @@ export function PlanScreen({ version, mode, onChanged, onConfirmed }: { version:
             })}
             {stale && !committee.running ? <><Sub>우선순위를 바꿨어요. 버튼을 누르면 새로 토론해요.</Sub><Btn title="바뀐 우선순위로 다시 토론" onPress={() => debate()} /></> : null}
           </Card>
-          {committee.shown.length || committee.running || committee.error ? <Card><CommitteeLog {...committee} onSkip={committee.skip} /></Card> : null}
-          {result && result.plans.length ? (
-            <Card>
-              <Row style={{ flexWrap: 'wrap' }}>{result.plans.map((p, i) => <Chip key={i} title={p.forecast.peakHours ? `${i + 1}안 · ${p.forecast.peakHours}시간` : `${i + 1}안`} on={same(ids, p.sections.map((x) => x.sectionId))} onPress={() => setIds(p.sections.map((x) => x.sectionId))} />)}</Row>
-              {result.plans.filter((p) => same(ids, p.sections.map((x) => x.sectionId))).map((p, i) => (
-                <View key={i} style={{ gap: 6 }}>
-                  <Row style={{ flexWrap: 'wrap' }}>{p.checks.map((c) => <Tag key={c.name} title={`${c.ok ? '✓' : '✕'} ${c.name}`} bg={c.ok ? C.callSoft : C.dangerSoft} fg={c.ok ? C.call : C.danger} />)}</Row>
-                  {p.reasons.map((r) => <T key={r}>{r}</T>)}
-                  <Sub>졸업 {p.grad} · 워라밸 {p.life} · 학점 {p.grade}점</Sub>
-                </View>
-              ))}
-            </Card>
-          ) : null}
-          {gridIds.length ? (
-            <Card>
-              <TimetableGrid catalog={catalog} ids={gridIds} pinned={pinned} busy={profile.busyBlocks} onPress={committee.running ? undefined : setOpen} />
-            </Card>
-          ) : null}
+          {plans[chosen] ? <Card>
+            <Row style={{ flexWrap: 'wrap' }}>{plans[chosen].checks.map((c) => <Tag key={c.name} title={`${c.ok ? '✓' : '✕'} ${c.name}`} bg={c.ok ? C.callSoft : C.dangerSoft} fg={c.ok ? C.call : C.danger} />)}</Row>
+            {plans[chosen].reasons.map((r) => <T key={r}>{r}</T>)}
+            <Sub>졸업 {plans[chosen].grad} · 워라밸 {plans[chosen].life} · 학점 {plans[chosen].grade}점</Sub>
+          </Card> : null}
           {pinned.length || excluded.length ? (
             <Card>
               {pinned.length ? <T>고정: {pinned.map((id) => { const f = findSection(catalog, id); return f ? `${f.course.name} ${f.section.no}분반` : id; }).join(', ')}</T> : null}
@@ -152,12 +203,13 @@ export function PlanScreen({ version, mode, onChanged, onConfirmed }: { version:
               </Row>
             </Card>
           ) : null}
-          {committee.running ? null : <Row><Btn title={result ? '다시 토론하기' : '토론 시작'} tone={ids.length ? 'soft' : 'main'} style={{ flex: 1 }} onPress={() => debate()} />{ids.length ? <Btn title="학기 부하 보기" style={{ flex: 1 }} onPress={() => setStep('예보')} /> : null}</Row>}
-        </>
+          <Btn title="다시 토론하기" tone="soft" onPress={() => debate()} />
+          </> : null}
+        </View>
       ) : null}
-      {step === '예보' ? (
+      {step === '바쁜 주' ? (
         <ForecastView catalog={catalog} school={school} ids={ids} result={result} confirmed={same(ids, confirmed)} onIds={setIds} onOpen={setOpen}
-          onConfirm={async () => { await Api.confirm(ids); setConfirmed(ids); onChanged(); onConfirmed(); }} onGoPlan={() => setStep('시간표')}
+          onConfirm={async () => { await Api.confirm(ids); setConfirmed(ids); setStep('조건'); onChanged(); onConfirmed(); }} onBack={() => setStep('시간표')}
           onUpload={(sectionId) => setUpload({ kind: 'syllabus', sectionId })} />
       ) : null}
       {open ? (
@@ -169,6 +221,7 @@ export function PlanScreen({ version, mode, onChanged, onConfirmed }: { version:
           onUpload={() => { const sectionId = open; setOpen(null); setTimeout(() => setUpload({ kind: 'syllabus', sectionId }), 400); }}
           onSyllabusSaved={() => { setOpen(null); onChanged(); }} />
       ) : null}
+      {panel ? <Page title="졸업요건" onBack={() => setPanel(null)}><Requirements catalog={catalog} grad={grad} profile={profile} onToggle={(id) => update({ completedCourses: toggle(profile.completedCourses, id) }, true)} onNext={() => setPanel(null)} onUpload={openUpload} /></Page> : null}
       {recap ? <RecapSheet onClose={() => setRecap(false)} /> : null}
       {upload ? <UploadSheet {...upload} catalog={catalog} currentIds={ids} demo={demo} school={school} onSchoolStatus={(id, status) => setSchool((x) => ({ ...x, [id]: status }))} onClose={() => setUpload(null)} onSaved={() => { setUpload(null); onChanged(); }} /> : null}
     </View>
@@ -237,7 +290,7 @@ function Requirements({ catalog, grad, profile, onToggle, onNext, onUpload }: { 
           })}
         </Card>
       ) : null}
-      <Btn title="다음 학기 시간표 비교" onPress={onNext} />
+      <Btn title="조건 고르러 가기" onPress={onNext} />
       <Card>
         <Sub style={{ fontWeight: '700' }}>문서 올리기</Sub>
         {uploads}
@@ -293,7 +346,7 @@ function Finder<V>({ label, items, name, chosen, chip }: { label: string; items:
   );
 }
 
-function Conditions({ catalog, profile, onChange, onStart, busy }: { catalog: Catalog; profile: Profile; onChange: (p: Partial<Profile>) => void; onStart: () => void; busy: boolean }) {
+function Conditions({ catalog, profile, onChange }: { catalog: Catalog; profile: Profile; onChange: (p: Partial<Profile>) => void }) {
   const tags = [...new Set(catalog.courses.flatMap((c) => c.tags))];
   const professors = [...new Set(catalog.courses.flatMap((c) => c.sections.map((x) => x.professor)))].sort();
   const [block, setBlock] = useState({ label: '알바', day: 1, start: '18:00', end: '22:00' });
@@ -315,10 +368,7 @@ function Conditions({ catalog, profile, onChange, onStart, busy }: { catalog: Ca
       <Card>
         <H>반드시 지킬 조건</H>
         <Stepper label="목표 학점" value={profile.targetCredits} min={9} max={24} unit="학점" onChange={(targetCredits) => onChange({ targetCredits })} />
-        <Sub>비워 둘 시간</Sub>
-        {profile.busyBlocks.map((b, i) => (
-          <Row key={i} style={{ justifyContent: 'space-between' }}><T>{b.label} · {DAYS[b.day]} {b.start.slice(0, 5)}~{b.end.slice(0, 5)}</T><Btn title="지우기" tone="danger" onPress={() => onChange({ busyBlocks: profile.busyBlocks.filter((_, k) => k !== i) })} /></Row>
-        ))}
+        <Sub>비워 둘 시간을 더하면 위 스위치에 생겨요</Sub>
         <Row style={{ flexWrap: 'wrap' }}>{[1, 2, 3, 4, 5, 6, 7].map((d) => <Chip key={d} title={DAYS[d]} on={block.day === d} onPress={() => setBlock({ ...block, day: d })} />)}</Row>
         <Row style={{ alignItems: 'flex-end' }}>
           <Field label="이름" value={block.label} onChangeText={(label) => setBlock({ ...block, label })} style={{ flex: 1.2 }} />
@@ -342,107 +392,144 @@ function Conditions({ catalog, profile, onChange, onStart, busy }: { catalog: Ca
         <Finder label="교수 이름으로 찾기" items={professors} name={(p) => p} chosen={(p) => profile.preferredProfessors.includes(p) || profile.dislikedProfessors.includes(p)}
           chip={(p) => { const like = profile.preferredProfessors.includes(p); const no = profile.dislikedProfessors.includes(p); return <Chip key={p} title={`${like ? '선호 ' : no ? '피하기 ' : ''}${p}`} on={like || no} color={like ? C.main : C.reject} onPress={() => cycle(p)} />; }} />
       </Card>
-      <Btn title={busy ? '위원회가 토론하는 중이에요' : 'AI 위원회에 시간표 맡기기'} disabled={busy} onPress={onStart} />
     </>
   );
 }
 
-function ForecastView({ catalog, school, ids, result, confirmed, onIds, onOpen, onConfirm, onGoPlan, onUpload }: {
-  catalog: Catalog; school: SyllabusStatuses; ids: string[]; result: GenerateResult | null; confirmed: boolean; onIds: (ids: string[]) => void; onOpen: (id: string) => void; onConfirm: () => Promise<void>; onGoPlan: () => void; onUpload: (sectionId: string) => void;
+/** 조사 을/를. 받침이 있으면 을. */
+const eul = (w: string) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 ? `${w}을` : `${w}를`; };
+const ro = (w: string) => { const c = w.charCodeAt(w.length - 1) - 0xac00; const end = c >= 0 && c < 11172 ? c % 28 : 0; return end && end !== 8 ? `${w}으로` : `${w}로`; };
+type Offer = { title: string; done: string; ids: string[]; before: number; after: number };
+
+/** 16주 별자리. 가장 바쁜 주를 보여 주고, 분반을 바꾸면 붉은 별이 작아진다. */
+function ForecastView({ catalog, school, ids, result, confirmed, onIds, onOpen, onConfirm, onBack, onUpload }: {
+  catalog: Catalog; school: SyllabusStatuses; ids: string[]; result: GenerateResult | null; confirmed: boolean; onIds: (ids: string[]) => void; onOpen: (id: string) => void; onConfirm: () => Promise<void>; onBack: () => void; onUpload: (sectionId: string) => void;
 }) {
   const [data, setData] = useState<Semester | null>(null);
-  const [swaps, setSwaps] = useState<SwapResult | null>(null);
+  const [swaps, setSwaps] = useState<{ key: string; data: SwapResult } | null>(null);
   const [future, setFuture] = useState<Future | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [compare, setCompare] = useState<number | null>(null);
   const [week, setWeek] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [more, setMore] = useState(false);
+  const [detail, setDetail] = useState(false);
+  const [changed, setChanged] = useState<{ from: string[]; offer: Offer } | null>(null);
   const key = ids.join();
   useEffect(() => {
     if (!key) return;
     let live = true;
     const list = key.split(',');
     setError(null);
-    setSwaps(null);
-    Api.semester(list).then((d) => { if (live) { setData(d); setWeek(d.forecast.peakWeek); } }, (e: Error) => live && setError(e.message));
-    Api.swaps(list).then((x) => live && setSwaps(x), (e: Error) => live && setError(e.message));
+    // 바꾸기 전 별자리를 그대로 두었다가 새 값이 오면 바꾼다. 보던 주도 그대로 둔다.
+    Api.semester(list).then((d) => { if (live) { setData(d); setWeek((w) => w ?? d.forecast.peakWeek); } }, (e: Error) => live && setError(e.message));
+    Api.swaps(list).then((x) => live && setSwaps({ key, data: x }), (e: Error) => live && setError(e.message));
     Api.futureSelfFor(list).then((x) => live && setFuture(x), () => live && setFuture(null));
     return () => { live = false; };
   }, [key, catalog]);
 
-  if (!ids.length) return <Card><T>먼저 시간표를 만들어 주세요.</T><Btn title="시간표 만들기" onPress={onGoPlan} /></Card>;
   const colors = courseColors(catalog, ids);
   const f = data?.forecast;
   const missing = ids.map((id) => findSection(catalog, id)).filter((x) => x !== null).filter((x) => !x.section.items.length);
   const picked = f?.weeks.find((w) => w.week === week);
   const others = (result?.plans ?? []).map((p, i) => ({ p, i })).filter(({ p }) => !same(ids, p.sections.map((x) => x.sectionId)));
   const other = others.find((x) => x.i === compare);
-  const confirm = async () => { setBusy(true); try { await onConfirm(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } };
+  const confirm = async () => { setBusy(true); try { await onConfirm(); } catch (e) { setError((e as Error).message); setBusy(false); } };
+
+  const now = swaps?.key === key ? swaps.data : null;
+  const offers: Offer[] = (now?.single ?? []).flatMap((x) => {
+    const a = findSection(catalog, x.fromSection), b = findSection(catalog, x.toSection);
+    if (!a || !b) return [];
+    const to = a.course.id === b.course.id ? `${b.section.no}분반` : b.course.name;
+    return [{ title: `${eul(a.course.name)} ${ro(to)}`, done: `${a.course.name} ${ro(to)} 바꿨어요`, ids: ids.map((id) => (id === x.fromSection ? x.toSection : id)), before: x.peakBefore, after: x.peakAfter }];
+  });
+  if (now && now.bestPeak < now.currentPeak) offers.push({ title: '같은 과목의 분반만 바꾸기', done: '같은 과목의 분반만 바꿨어요', ids: now.bestSections, before: now.currentPeak, after: now.bestPeak });
+  // 과목을 그대로 두고 분반만 바꾸는 제안을 먼저 보여 준다.
+  const courses = (list: string[]) => list.map((id) => findSection(catalog, id)?.course.id ?? id);
+  const first = offers.find((o) => same(courses(o.ids), courses(ids))) ?? offers[0];
+  const undo = changed && same(ids, changed.offer.ids) ? changed : null;
+  const apply = (offer: Offer) => { setChanged({ from: ids, offer }); onIds(offer.ids); };
+  const calmer = !!undo && !!f && f.peakHours < undo.offer.before;
+  const counts = Object.entries((picked?.due ?? []).reduce<Record<string, number>>((n, d) => { const k = d.kind === 'EXAM' || d.kind === 'QUIZ' || d.kind === 'PRESENTATION' ? KIND_NAME[d.kind] : '과제'; n[k] = (n[k] ?? 0) + 1; return n; }, {}));
+  const order = ['과제', '시험', '퀴즈', '발표'];
   return (
-    <>
+    <View>
+      <Pressable accessibilityRole="button" accessibilityLabel="시간표로 돌아가기" hitSlop={12} onPress={onBack} style={s.back}>
+        <Image source={require('../../assets/icons/back.png')} style={{ width: 22, height: 22 }} /><Text style={s.backText}>수강 계획</Text>
+      </Pressable>
+      <Text accessibilityRole="header" style={s.peak}>{!f ? '16주를 내다보고 있어요' : !f.peakHours ? '아직 잡힌 공부량이 없어요' : calmer ? '붉은 별이 작아졌어요' : `${f.peakWeek}주차가 가장 바빠요`}</Text>
+      <Text style={s.peakSub}>{missing.length ? `강의계획서가 없는 ${missing.length}과목은 빠졌어요` : '크고 붉을수록 바쁜 주예요'}</Text>
       <ErrorBox message={error} />
-      {!data && !error ? <Loading label="16주를 내다보는 중" /> : null}
-      {missing.length ? (
-        <Card>
-          <H>강의계획서가 없는 과목</H>
-          {missing.map(({ course, section }) => <Row key={section.id} style={{ justifyContent: 'space-between' }}><T style={{ flex: 1 }}>{course.name} {section.no}분반</T>{school[section.id] === 'FETCHED' ? <SchoolTag /> : null}<Btn title="올리기" tone="soft" onPress={() => onUpload(section.id)} /></Row>)}
-        </Card>
+      {f ? <View style={{ marginHorizontal: -20, marginTop: 22 }}><Constellation forecast={f} scale={Math.max(f.peakHours, undo?.offer.before ?? 0)} selected={week} onSelect={setWeek} /></View> : !error ? <Loading label="16주를 내다보는 중" /> : null}
+      {picked ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`${picked.week}주차 마감 ${detail ? '접기' : '펼치기'}`} accessibilityState={{ expanded: detail }} onPress={() => setDetail(!detail)} style={s.week}>
+          <Row style={{ justifyContent: 'space-between' }}><Text style={s.weekNo}>{picked.week}주차</Text><Text style={s.weekHours}>{picked.hours}시간</Text></Row>
+          <Text style={s.weekText}>{counts.length ? counts.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([k, n]) => `${k} ${n}개`).join(' + ') : '마감되는 일이 없어요'}</Text>
+        </Pressable>
       ) : null}
-      {f && f.peakHours > 0 ? (
-        <Card>
-          <T style={{ fontSize: 20, lineHeight: 28, fontWeight: '800' }}>가장 바쁜 주는 {f.peakWeek}주차, {f.peakHours}시간</T>
-          <LoadChart forecast={f} colors={colors} compare={other?.p.forecast} compareLabel={other ? `${other.i + 1}안` : undefined} selected={week} onSelect={setWeek} />
-          {others.length ? <Row style={{ flexWrap: 'wrap' }}><Sub>겹쳐 보기</Sub>{others.map(({ i }) => <Chip key={i} title={`${i + 1}안`} on={compare === i} onPress={() => setCompare(compare === i ? null : i)} />)}</Row> : null}
-          {picked ? (
-            <View style={{ gap: 6 }}>
-              <T style={{ fontWeight: '700' }}>{picked.week}주차 · {picked.hours}시간{picked.storm ? ' · 폭풍 주간' : ''}</T>
-              {picked.due.length === 0 ? <Sub>이 주에 마감되는 항목은 없어요.</Sub> : null}
-              {picked.due.map((d, i) => <Row key={i} style={{ flexWrap: 'wrap' }}><T>{d.course} {d.title}</T><Sub>{KIND_NAME[d.kind]} {d.hours}시간</Sub>{d.estimated ? <Tag title="추정" bg={C.warnSoft} fg={C.warn} /> : null}<Btn title="원문 위치" tone="soft" onPress={() => onOpen(d.sectionId)} /></Row>)}
-            </View>
+      {picked && detail ? <View style={{ marginTop: 10 }}><Card>{picked.due.length ? picked.due.map((d, i) => <Row key={i} style={{ justifyContent: 'space-between' }}><View style={{ flex: 1 }}><T>{d.course} {d.title}</T><Sub>{KIND_NAME[d.kind]} {d.hours}시간{d.estimated ? ' · 추정' : ''}</Sub></View><Btn title="원문 위치" tone="soft" onPress={() => onOpen(d.sectionId)} /></Row>) : <Sub>이 주에 마감되는 항목은 없어요.</Sub>}</Card></View> : null}
+      {undo ? <OfferCard title={undo.offer.done} line={`가장 바쁜 주 ${undo.offer.before}시간 → ${undo.offer.after}시간`} action="되돌리기" onPress={() => { setChanged(null); onIds(undo.from); }} />
+        : first ? <OfferCard title={first.title} line={`가장 바쁜 주 ${first.before}시간 → ${first.after}시간`} action="바꾸기" onPress={() => apply(first)} />
+        : now && now.currentPeak > 0 ? <OfferCard title="지금 조합이 가장 여유로워요" line="바꿔도 더 줄어들지 않아요" /> : null}
+      <View style={{ marginTop: 28 }}><BigBtn tone="gold" title={confirmed ? '정한 시간표예요' : '이 시간표로 정하기'} disabled={busy || confirmed} onPress={() => void confirm()} /></View>
+      <More title="더 자세히 보기" open={more} onPress={() => setMore(!more)} />
+      {more ? (
+        <View style={{ gap: 14 }}>
+          {missing.length ? (
+            <Card>
+              <H>강의계획서가 없는 과목</H>
+              {missing.map(({ course, section }) => <Row key={section.id} style={{ justifyContent: 'space-between' }}><T style={{ flex: 1 }}>{course.name} {section.no}분반</T>{school[section.id] === 'FETCHED' ? <SchoolTag /> : null}<Btn title="올리기" tone="soft" onPress={() => onUpload(section.id)} /></Row>)}
+            </Card>
           ) : null}
-        </Card>
+          {offers.length > (undo ? 0 : 1) ? (
+            <Card>
+              <H>다르게 바꿔 보기</H>
+              {offers.filter((o) => undo || o !== first).map((o) => <Row key={o.ids.join()} style={{ justifyContent: 'space-between' }}><View style={{ flex: 1 }}><T>{o.title}</T><Sub>{o.before}시간 → {o.after}시간</Sub></View><Btn title="바꾸기" tone="soft" onPress={() => apply(o)} /></Row>)}
+            </Card>
+          ) : null}
+          {f && f.peakHours > 0 ? (
+            <Card>
+              <H>과목별 공부량</H>
+              <LoadChart forecast={f} colors={colors} compare={other?.p.forecast} compareLabel={other ? `${other.i + 1}안` : undefined} selected={week} onSelect={setWeek} />
+              {others.length ? <Row style={{ flexWrap: 'wrap' }}><Sub>겹쳐 보기</Sub>{others.map(({ i }) => <Chip key={i} title={`${i + 1}안`} on={compare === i} onPress={() => setCompare(compare === i ? null : i)} />)}</Row> : null}
+            </Card>
+          ) : null}
+          {data && data.forecast.peakHours > 0 ? <Card><SemesterSim data={data} /></Card> : null}
+          {future?.text ? <View style={{ backgroundColor: C.stormSoft, borderRadius: 14, padding: 14, gap: 4 }}><Sub style={{ color: C.storm, fontWeight: '800' }}>⏳ {future.facts?.week}주차의 나</Sub><T>{future.text}</T></View> : null}
+        </View>
       ) : null}
-      {f && f.peakHours === 0 ? <Card><T>아직 잡힌 공부량이 없어서 주차별 부하를 그릴 수 없어요.</T></Card> : null}
-      {data && data.forecast.peakHours > 0 ? <Card><SemesterSim data={data} /></Card> : null}
-      {future?.text ? <View style={{ backgroundColor: C.stormSoft, borderRadius: 14, padding: 14, gap: 4 }}><Sub style={{ color: C.storm, fontWeight: '800' }}>⏳ {future.facts?.week}주차의 나</Sub><T>{future.text}</T></View> : null}
-      {swaps && swaps.currentPeak > 0 ? (
-        <Card>
-          <H>이렇게 바꾸면 덜 몰려요</H>
-          {swaps.single.length === 0 && swaps.bestPeak >= swaps.currentPeak ? <Sub>지금 조합이 가장 여유로워요.</Sub> : null}
-          {swaps.bestPeak < swaps.currentPeak ? <View style={{ gap: 6 }}><T>같은 과목의 분반만 바꿔도 가장 바쁜 주가 {swaps.currentPeak}시간에서 {swaps.bestPeak}시간으로 줄어요.</T><Btn title="이 조합으로 바꾸기" tone="soft" onPress={() => onIds(swaps.bestSections)} /></View> : null}
-          {swaps.single.map((x) => <Row key={x.fromSection + x.toSection} style={{ justifyContent: 'space-between' }}><View style={{ flex: 1 }}><T>{x.label}</T><Sub>{x.peakBefore}시간 → {x.peakAfter}시간</Sub></View><Btn title="바꾸기" tone="soft" onPress={() => onIds(ids.map((id) => (id === x.fromSection ? x.toSection : id)))} /></Row>)}
-        </Card>
-      ) : null}
-      <Btn title={confirmed ? '확정한 시간표예요' : '이 시간표로 확정하고 캘린더에 넣기'} disabled={busy || confirmed} onPress={() => void confirm()} />
-    </>
+    </View>
   );
 }
 
-/** 8-2 추론한 조건 확인. 지난 시간표를 보고 서버가 정한 조건을 보여 주고, 틀린 것만 끈다. */
-function InferredCard({ onApply }: { onApply: (p: Profile) => void }) {
-  const [data, setData] = useState<Inferred | null>(null);
-  const [off, setOff] = useState<string[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => { Api.inferred().then(setData, (e: Error) => setError(e.message)); }, []);
-  if (error) return <ErrorBox message={error} />;
-  if (!data) return <Loading label="지난 시간표를 보는 중" />;
-  const apply = () => {
-    const p = data.profile;
-    const freeDays = p.freeDays.filter((d) => !off.includes(`freeDay:${d}`));
-    const busyBlocks = p.busyBlocks.filter((b) => !off.includes(`busy:${b.label}`));
-    onApply({ ...p, freeDays, busyBlocks, avoidBefore: off.includes('avoidBefore') ? '00:00' : p.avoidBefore });
-  };
+function OfferCard({ title, line, action, onPress }: { title: string; line: string; action?: string; onPress?: () => void }) {
   return (
-    <Card>
-      <H>이렇게 정했어요</H>
-      <Sub>틀린 것만 눌러 끄세요.</Sub>
-      <Row style={{ flexWrap: 'wrap' }}>
-        {data.conditions.filter((c) => c.on).map((c) => {
-          const fixed = c.key === 'targetCredits' || c.key === 'maxConsecutive';
-          return <Chip key={c.key} title={c.label} on={!off.includes(c.key)} onPress={() => { if (!fixed) setOff(toggle(off, c.key)); }} />;
-        })}
-      </Row>
-      <Btn title="이대로 세 관점 AI 비교 시작" onPress={apply} />
-    </Card>
+    <Pressable accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={action ? `${title} ${action}` : title} disabled={!onPress} onPress={onPress} style={s.offer}>
+      <View style={{ flex: 1, gap: 3 }}><Text style={s.offerTitle}>{title}</Text><Text style={s.offerLine}>{line}</Text></View>
+      {action ? <Text style={s.offerAction}>{action}</Text> : null}
+    </Pressable>
   );
 }
+
+const s = StyleSheet.create({
+  title: { color: C.ink, fontSize: 26, lineHeight: 32, fontWeight: '800' },
+  lead: { color: C.ink, fontSize: 27, lineHeight: 37, fontWeight: '800' },
+  lead2: { color: C.ink, fontSize: 23, lineHeight: 30, fontWeight: '800' },
+  must: { backgroundColor: PANEL, borderRadius: 24, paddingHorizontal: 20, paddingVertical: 19, gap: 13 },
+  mustLabel: { color: '#CFCADF', fontSize: 14, lineHeight: 18, fontWeight: '600' },
+  course: { minHeight: 37, borderRadius: 19, backgroundColor: '#3A3066', justifyContent: 'center', paddingHorizontal: 14 },
+  courseText: { color: C.ink, fontSize: 15, lineHeight: 19, fontWeight: '700' },
+  grid: { backgroundColor: PANEL, borderRadius: 24, paddingLeft: 14, paddingRight: 18, paddingTop: 10, paddingBottom: 18 },
+  back: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 13, minHeight: 32 },
+  backText: { color: C.ink, fontSize: 19, lineHeight: 24, fontWeight: '800' },
+  peak: { color: C.ink, fontSize: 25, lineHeight: 32, fontWeight: '800', marginTop: 18 },
+  peakSub: { color: '#CFCADF', fontSize: 15, lineHeight: 20, marginTop: 5 },
+  week: { backgroundColor: '#2B2453', borderRadius: 24, paddingHorizontal: 20, paddingVertical: 16, gap: 7, marginTop: 12 },
+  weekNo: { color: C.gold, fontSize: 16, lineHeight: 20, fontWeight: '700' },
+  weekHours: { color: C.ink, fontSize: 16, lineHeight: 20, fontWeight: '800' },
+  weekText: { color: C.ink, fontSize: 22, lineHeight: 28, fontWeight: '800' },
+  offer: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 75, borderRadius: 24, borderWidth: 1, borderColor: C.gold, paddingHorizontal: 20, paddingVertical: 12, marginTop: 12 },
+  offerTitle: { color: C.ink, fontSize: 16, lineHeight: 20, fontWeight: '700' },
+  offerLine: { color: '#CFCADF', fontSize: 14, lineHeight: 18 },
+  offerAction: { color: C.gold, fontSize: 16, lineHeight: 20, fontWeight: '800' },
+});

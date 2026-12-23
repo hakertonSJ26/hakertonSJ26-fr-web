@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { Api, type Future, type Mode, type Task, type Todo } from '../api';
 import { BlocksStep } from '../components/BlocksStep';
 import { CompareSheet } from '../components/CompareSheet';
@@ -7,6 +7,7 @@ import { CompleteSheet } from '../components/CompleteSheet';
 import { TrialModal } from '../components/TrialModal';
 import { C, addDays, dateOf, shortDate, timeOf } from '../theme';
 import { Btn, Card, ErrorBox, H, Loading, MiniBtn, Pill, Row, Sub, T, Tag } from '../ui';
+import { Text } from '../text';
 
 /** 평소와 다른 것만 표시한다. 출처·수집 시각·예시 여부는 화면 위 띠와 설정에서 본다. */
 export function SourceTags({ task }: { task: Task }) {
@@ -51,17 +52,14 @@ export function TodayScreen({ version, today, mode, onChanged, onListen }: { ver
   const act = async (work: Promise<unknown>) => { try { await work; onChanged(); } catch (e) { setError((e as Error).message); } };
 
   return (
-    <View style={{ gap: 14 }}>
+    <View style={{ gap: 21 }}>
       <ErrorBox message={error} />
       {error ? <Btn title="다시 불러오기" tone="soft" onPress={() => void load()} /> : null}
-      {future?.text && future.facts?.arrived ? (
-        <View style={s.future}><Sub style={{ color: C.storm, fontWeight: '800' }}>⏳ {future.facts.week}주차의 나 {future.facts.weeksLeft > 0 ? `· ${future.facts.weeksLeft}주 뒤` : '· 이번 주'}</Sub><T>{future.text}</T></View>
-      ) : null}
       {planning ? <BlocksStep taskId={planning.id} choice="TONIGHT" onDone={() => { setPlanning(null); onChanged(); }} onSkip={() => setPlanning(null)} /> : null}
       {!todos && !error ? <Loading label="할 일을 고르는 중" /> : null}
-      <Card style={{ gap: 12 }}>
-        <Row style={{ justifyContent: 'space-between' }}><Text accessibilityRole="header" style={s.title}>오늘</Text><T style={s.date}>{shortDate(today)}</T></Row>
-        {todos?.length ? <T>오늘은 이 {todos.length}개만 하면 돼요.{'\n'}나머지는 내일로 넘겨도 괜찮아요.</T> : null}
+      <Card style={s.card}>
+        <Row style={s.head}><Text accessibilityRole="header" style={s.title}>오늘</Text><T style={s.date}>{shortDate(today)}</T></Row>
+        {todos?.length ? <T style={s.intro}>오늘은 이 {todos.length}개만 하면 돼요.{'\n'}나머지는 내일로 넘겨도 괜찮아요.</T> : null}
         {todos?.length === 0 ? (
           <>
             <T>{mode?.mode === 'REAL' && !mode.lastSyncAt ? '아직 학교 정보를 가져오지 못했어요.' : '오늘 급한 일은 없어요.'}</T>
@@ -72,23 +70,25 @@ export function TodayScreen({ version, today, mode, onChanged, onListen }: { ver
         {todos?.map(({ task, reason, remainingHours, partialMinutes }) => (
           <Pill key={task.id} tone="main" title={task.title} left={<Check label={`${task.title} 완료`} onPress={() => setFinishing(task)} />}
             right={task.type !== 'EVENT' && partialMinutes === 0 ? <MiniBtn title="미루기" onPress={() => setTrial(task)} /> : null}
+            label={`${task.title} 걸릴 시간 보기`} onPress={task.type !== 'EVENT' ? () => setComparing(task) : undefined}
             lines={[
               task.type === 'EVENT' && task.startAt && task.dueAt ? `${timeOf(task.startAt)}~${timeOf(task.dueAt)}` : null,
-              task.type !== 'EVENT' && task.dueAt ? [task.courseName, `마감 ${dayName(dateOf(task.dueAt), today)} ${timeOf(task.dueAt)}`, `예상 ${remainingHours}시간`].filter(Boolean).join(' · ') : null,
+              task.type !== 'EVENT' && task.dueAt ? [`마감 ${dayName(dateOf(task.dueAt), today)} ${timeOf(task.dueAt)}`, `예상 ${remainingHours}시간`].filter(Boolean).join(' · ') : null,
               `고른 이유: ${reason}`, task.note,
             ]}>
             <SourceTags task={task} />
-            {task.type !== 'EVENT' || partialMinutes > 0 || task.link ? (
+            {partialMinutes > 0 ? (
               <Row style={{ flexWrap: 'wrap', paddingLeft: 36 }}>
-                {partialMinutes > 0 ? <MiniBtn title={`오늘 할 ${partialMinutes}분 끝냈어요`} onPress={() => void act(Api.partialDone(task.id))} /> : null}
-                {task.type !== 'EVENT' ? <MiniBtn title="걸릴 시간" on="cream" onPress={() => setComparing(task)} /> : null}
-                {task.link ? <Text accessibilityRole="link" style={s.link} onPress={() => void Linking.openURL(task.link!)}>과제 페이지 열기</Text> : null}
+                <MiniBtn title={`오늘 할 ${partialMinutes}분 끝냈어요`} onPress={() => void act(Api.partialDone(task.id))} />
               </Row>
             ) : null}
           </Pill>
         ))}
       </Card>
       {todos?.some(({ task, partialMinutes }) => task.type !== 'EVENT' && partialMinutes === 0) ? <T style={s.hint}>미루기를 누르면 미루기 재판이 열려요</T> : null}
+      {future?.text && future.facts?.arrived ? (
+        <View style={s.future}><Sub style={{ color: C.storm, fontWeight: '800' }}>⏳ {future.facts.week}주차의 나 {future.facts.weeksLeft > 0 ? `· ${future.facts.weeksLeft}주 뒤` : '· 이번 주'}</Sub><T>{future.text}</T></View>
+      ) : null}
       {notices.length ? (
         <Card><H>중요 공지</H>{notices.map((n) => <View key={n.id} style={{ gap: 4 }}><T>{n.title}</T><Sub>{shortDate(dateOf(n.dueAt!))} {timeOf(n.dueAt!)}까지</Sub><SourceTags task={n} /></View>)}</Card>
       ) : null}
@@ -102,16 +102,17 @@ export function TodayScreen({ version, today, mode, onChanged, onListen }: { ver
 
 /** 카드 왼쪽 동그라미. 누르면 완료한다. */
 function Check({ on, label, onPress }: { on?: boolean; label?: string; onPress?: () => void }) {
-  const ring = <View style={[s.check, on && { backgroundColor: C.main, borderColor: C.main }]}>{on ? <Text style={s.tick}>✓</Text> : null}</View>;
+  const ring = <View style={[s.check, on && { backgroundColor: C.main, borderColor: C.main }]}>{on ? <Image source={require('../../assets/icons/check.png')} style={{ width: 24, height: 24 }} /> : null}</View>;
   return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={10} onPress={onPress}>{ring}</Pressable> : ring;
 }
 
 const s = StyleSheet.create({
-  title: { color: C.ink, fontSize: 24, lineHeight: 32, fontWeight: '800' },
-  date: { color: C.gold, fontWeight: '700' },
-  hint: { textAlign: 'center', fontSize: 14, fontWeight: '600' },
+  card: { paddingHorizontal: 14, paddingTop: 21, paddingBottom: 18, gap: 17 },
+  head: { justifyContent: 'space-between', paddingHorizontal: 5 },
+  intro: { fontSize: 12, lineHeight: 17, fontWeight: '600', paddingHorizontal: 5 },
+  title: { color: C.ink, fontSize: 24, lineHeight: 30, fontWeight: '800' },
+  date: { color: C.gold, fontSize: 13, lineHeight: 15, fontWeight: '800', marginTop: 4 },
+  hint: { textAlign: 'center', fontSize: 12, lineHeight: 15, fontWeight: '700' },
   future: { backgroundColor: C.stormSoft, borderRadius: 28, padding: 18, gap: 4 },
-  check: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: C.ink, alignItems: 'center', justifyContent: 'center' },
-  tick: { color: C.ink, fontSize: 14, lineHeight: 18, fontWeight: '800' },
-  link: { color: C.ink, fontSize: 13, textDecorationLine: 'underline' },
+  check: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: C.ink, alignItems: 'center', justifyContent: 'center' },
 });

@@ -1,15 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { Api, ApiError, type Line, type Role, type TrialChange, type TrialProposal, type TrialSession, type Verdict } from '../api';
-import { C } from '../theme';
-import { Btn, ErrorBox, Loading, MiniBtn, Page, Stepper } from '../ui';
+import { C, GLASS } from '../theme';
+import { Btn, ErrorBox, Loading, Page, Stepper } from '../ui';
 import { BlocksStep } from './BlocksStep';
+import { Text, TextInput } from '../text';
 
 const VERDICT: Record<Verdict, string> = { POSTPONE: '그대로 미루기', PARTIAL: '일부만 하고 미루기', DO_TODAY: '오늘 하기' };
 /** Figma 미루기 재판 화면의 말풍선 색. 글자는 모두 어두운 색. */
 const BUBBLE: Partial<Record<Role, { name: string; bg: string }>> = {
   DEFENSE: { name: '변호인 AI', bg: '#CBACFF' },
-  PROSECUTOR: { name: '검사 AI', bg: '#FFF0BE' },
+  PROSECUTOR: { name: '검사 AI', bg: '#FFF3BF' },
   JUDGE: { name: '판사 AI', bg: '#FF9FCE' },
 };
 
@@ -151,7 +152,7 @@ export function TrialModal({ taskId, title, onClose, onDecided }: { taskId: numb
       <View style={s.input}>
         <TextInput value={draft} onChangeText={setDraft} onSubmitEditing={send} maxLength={2000} placeholder="판결에 반영할 내 요청 남기기" placeholderTextColor={C.darkSub}
           accessibilityLabel="판결에 반영할 내 요청" returnKeyType="send" style={s.field} />
-        <Pressable accessibilityRole="button" accessibilityLabel="요청 보내기" disabled={!canSend} onPress={send} style={[s.send, { opacity: canSend ? 1 : 0.5 }]}><Text style={s.sendText}>↑</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="요청 보내기" disabled={!canSend} onPress={send} style={s.send}><Image source={require('../../assets/icons/send.png')} style={{ width: 20, height: 20 }} /></Pressable>
       </View>
     </>
   ) : null;
@@ -162,10 +163,8 @@ export function TrialModal({ taskId, title, onClose, onDecided }: { taskId: numb
         <Text style={s.proposed}>{before ? '새 판결 (제안)' : '판결 (제안)'}</Text>
         <View style={s.verdict}><Text style={s.verdictText}>{VERDICT[facts.verdict]}</Text></View>
         {judge ? <Text style={s.explain}>{judge.text.replace(/^판결[^:]*:\s*/, '')}</Text> : null}
-        <Text style={s.explain}>남은 작업 {span(facts.remainingHours)} · 오늘 빈 시간 {span(facts.freeToday)}</Text>
         {applied.length ? <View style={s.chip}><Text style={s.chipText}>반영한 내 요청 · {applied.map((c) => `${c.label} ${span(c.hours)}`).join(', ')}</Text></View> : null}
         {before ? <Text style={s.hint}>{before.changed ? `이전 판결: ${before.text}` : '이전 판결과 같아요'}</Text> : null}
-        {!decided ? <View style={{ alignSelf: 'center' }}><MiniBtn title="의견 말하기" on="cream" onPress={() => setStage('chat')} /></View> : null}
         <ErrorBox message={error} />
         {decided ? <BlocksStep taskId={taskId} choice={decided} trialId={trial?.trialId} onDone={onDecided} onSkip={onDecided} /> : null}
       </Page>
@@ -178,9 +177,9 @@ export function TrialModal({ taskId, title, onClose, onDecided }: { taskId: numb
       {items.map((l, i) => {
         const b = l.me ? { name: '나', bg: C.cream } : BUBBLE[l.role as Role] ?? { name: l.role, bg: C.cream };
         return (
-          <View key={i} style={{ gap: 6 }}>
+          <View key={i} style={{ gap: 12, marginTop: i ? 8 : 0 }}>
             <Text style={[s.who, l.me && s.mine]}>{b.name}</Text>
-            <View style={[s.bubble, { backgroundColor: b.bg }, l.me && s.mine]}><Text style={[s.say, l.me && { textAlign: 'right' }]}>{l.text}</Text></View>
+            <View style={[s.bubble, { backgroundColor: b.bg }, l.me && s.mine]}><Text style={[s.say, l.me && { textAlign: 'right', color: C.deep, fontWeight: '600' }]}>{l.text}</Text></View>
           </View>
         );
       })}
@@ -214,32 +213,31 @@ export function TrialModal({ taskId, title, onClose, onDecided }: { taskId: numb
 function Bottom({ title, onPress, disabled, strong }: { title: string; onPress: () => void; disabled?: boolean; strong?: boolean }) {
   return (
     <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({ pressed }) => [s.bottom, { backgroundColor: strong ? C.main : C.cream }, { opacity: disabled ? 0.45 : pressed ? 0.75 : 1 }]}>
-      <Text style={[s.bottomText, { color: strong ? C.white : '#443A7E' }]}>{title}</Text>
+      <Text style={[s.bottomText, { color: strong ? C.white : C.deep }]}>{title}</Text>
     </Pressable>
   );
 }
 
 const s = StyleSheet.create({
-  case: { color: C.gold, fontSize: 16, fontWeight: '700', textAlign: 'center', marginBottom: 6 },
-  who: { color: C.sub, fontSize: 13, marginLeft: 4 },
-  bubble: { alignSelf: 'flex-start', maxWidth: '86%', borderRadius: 30, paddingVertical: 13, paddingHorizontal: 18 },
-  say: { color: C.dark, fontSize: 14, lineHeight: 20 },
+  case: { color: C.gold, fontSize: 15, lineHeight: 19, fontWeight: '700', textAlign: 'center', marginTop: 3, marginBottom: 19 },
+  who: { color: C.faint, fontSize: 12, lineHeight: 15, fontWeight: '700', marginLeft: 5 },
+  bubble: { alignSelf: 'flex-start', maxWidth: '74%', borderRadius: 30, paddingVertical: 12, paddingHorizontal: 17 },
+  say: { color: C.text, fontSize: 12, lineHeight: 18, fontWeight: '500' },
   card: { backgroundColor: C.card, borderRadius: 32, borderWidth: 1, borderColor: C.edge, padding: 20, gap: 8, marginTop: 6 },
   label: { color: C.sub, fontSize: 13 },
-  proposed: { color: C.gold, fontSize: 14, fontWeight: '700', marginLeft: 12, marginBottom: -4 },
-  verdict: { minHeight: 64, borderRadius: 32, backgroundColor: C.pink, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
-  verdictText: { color: C.white, fontSize: 28, lineHeight: 36, fontWeight: '900', textAlign: 'center' },
-  explain: { color: C.ink, fontSize: 14, lineHeight: 20, textAlign: 'center', paddingHorizontal: 16 },
-  hint: { color: C.sub, fontSize: 13, textAlign: 'center' },
-  chip: { alignSelf: 'center', backgroundColor: 'rgba(119,96,163,0.35)', borderWidth: 1, borderColor: C.edge, borderRadius: 18, paddingHorizontal: 16, paddingVertical: 7 },
-  chipText: { color: C.ink, fontSize: 13, fontWeight: '700', textAlign: 'center' },
+  proposed: { color: C.gold, fontSize: 13, lineHeight: 16, fontWeight: '700', marginLeft: 17, marginBottom: -1 },
+  verdict: { minHeight: 64, borderRadius: 32, marginLeft: 6, marginRight: 3, ...GLASS, backgroundColor: C.pink, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  verdictText: { color: C.white, fontSize: 28, lineHeight: 35, fontWeight: '800', textAlign: 'center' },
+  explain: { color: C.ink, fontSize: 12, lineHeight: 18, fontWeight: '500', textAlign: 'center', paddingHorizontal: 40, marginTop: 7 },
+  hint: { color: C.faint, fontSize: 12, lineHeight: 15, textAlign: 'center' },
+  chip: { alignSelf: 'center', backgroundColor: C.badge, ...GLASS, borderRadius: 15, paddingHorizontal: 18, paddingVertical: 7 },
+  chipText: { color: C.ink, fontSize: 12, lineHeight: 16, fontWeight: '700', textAlign: 'center' },
   mine: { alignSelf: 'flex-end', marginRight: 4 },
   change: { color: C.ink, fontSize: 17, fontWeight: '700' },
-  input: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.cream, borderRadius: 26, paddingLeft: 18, paddingRight: 6, minHeight: 52 },
-  field: { flex: 1, color: C.dark, fontSize: 15, paddingVertical: 12 },
-  send: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.main, alignItems: 'center', justifyContent: 'center' },
-  sendText: { color: C.white, fontSize: 20, fontWeight: '800' },
-  actions: { flexDirection: 'row', gap: 16 },
+  input: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.cream, borderRadius: 23, paddingLeft: 19, paddingRight: 17, minHeight: 45 },
+  field: { flex: 1, color: C.dark, fontSize: 12, fontWeight: '500', paddingVertical: 12 },
+  send: { width: 28, height: 28, borderRadius: 14, backgroundColor: C.main, alignItems: 'center', justifyContent: 'center' },
+  actions: { flexDirection: 'row', gap: 17, marginHorizontal: 1 },
   bottom: { flex: 1, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
-  bottomText: { fontSize: 16, fontWeight: '700' },
+  bottomText: { fontSize: 15, lineHeight: 19, fontWeight: '700' },
 });
