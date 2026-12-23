@@ -1,7 +1,7 @@
 import Slider from '@react-native-community/slider';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
-import { Api, type Catalog, type Forecast, type Future, type GenerateResult, type Graduation, type Mode, type Profile, type ReadStates, type Semester, type SwapResult, type SyllabusStatuses, type Weights } from '../api';
+import { Api, planTerm, type Catalog, type Forecast, type Future, type GenerateResult, type Graduation, type Mode, type Profile, type ReadStates, type Semester, type SwapResult, type SyllabusStatuses, type Weights } from '../api';
 import { CommitteeLog, useCommittee } from '../components/Committee';
 import { Constellation } from '../components/Constellation';
 import { GalaxyBattle, PlanetIntro } from '../components/Galaxy';
@@ -18,7 +18,37 @@ import { Text } from '../text';
 const same = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
 const toggle = <V,>(list: V[], v: V) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
-export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }: { version: number; mode: Mode | null; collecting: boolean; onChanged: () => void; onConfirmed: () => void }) {
+type Props = { version: number; mode: Mode | null; collecting: boolean; onChanged: () => void; onConfirmed: () => void };
+
+/** 학기를 바꾸면 화면을 새로 연다. 학기마다 강좌와 시간표가 다르다. */
+export function PlanScreen(props: Props) {
+  const [term, setTerm] = useState(planTerm.get());
+  const [terms, setTerms] = useState<string[]>([]);
+  const pick = useCallback((next: string | null) => { planTerm.set(next); setTerm(next); }, []);
+  useEffect(() => {
+    let live = true;
+    // 옛 서버는 학기를 고를 수 없다. 그때는 고르는 칸을 숨긴다.
+    Api.planTerms().then((x) => {
+      if (!live) return;
+      const names = x.map((s) => s.name);
+      setTerms(names);
+      const now = planTerm.get();
+      if (now && !names.slice(1).includes(now)) pick(null);
+    }, () => undefined);
+    return () => { live = false; };
+  }, [props.version, pick]);
+  const picker = terms.length > 1 ? (
+    <View accessibilityRole="radiogroup" accessibilityLabel="계획할 학기" style={s.terms}>
+      {terms.map((name, i) => {
+        const on = i === 0 ? !term : term === name;
+        return <Pressable key={name} accessibilityRole="radio" accessibilityLabel={`${name}학기`} accessibilityState={{ checked: on }} onPress={() => { if (!on) pick(i === 0 ? null : name); }} style={[s.term, on && { backgroundColor: C.main }]}><Text style={[s.termText, on && { color: C.white, fontWeight: '700' }]}>{name}학기</Text></Pressable>;
+      })}
+    </View>
+  ) : null;
+  return <Plan key={term ?? 'now'} {...props} ahead={!!term} picker={picker} />;
+}
+
+function Plan({ version, mode, collecting, onChanged, onConfirmed, ahead, picker }: Props & { ahead: boolean; picker: React.ReactNode }) {
   const [step, setStep] = useState<PlanStep>('조건');
   const [known, setKnown] = useState<Known | null>(null); // 스위치를 꺼도 다시 켤 수 있게 원래 값을 기억한다
   const local = useRef<Profile | null>(null);
@@ -51,7 +81,7 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }
 
   const load = useCallback(async () => {
     try {
-      const [c, p, g, cur] = await Promise.all([Api.catalog(), Api.profile(), Api.graduation(), Api.current()]);
+      const [c, p, g, cur] = await Promise.all([Api.planCatalog(), Api.profile(), Api.graduation(), Api.planCurrent()]);
       setCatalog(c);
       // 처음에는 지난 시간표로 추론한 조건을 채운다. 그 뒤로는 화면에서 고른 조건을 지킨다.
       const mine = local.current;
@@ -160,7 +190,7 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }
   // 들은 과목을 모르면 필수 과목이 모두 '꼭 들을 과목'으로 나온다. 1학년은 다 가져온 뒤에도 비어 있을 수 있다.
   const unknown = !profile.completedCourses.length && !profile.otherCredits && (collecting || profile.year >= 2);
   const unknownText = collecting ? '들은 과목을 확인하는 중이에요' : '들은 과목을 가져오지 못했어요';
-  const term = termName(catalog);
+  const term = termName(catalog, ahead);
   const chosen = plans.findIndex((p) => same(ids, p.sections.map((x) => x.sectionId)));
   // 1단계는 조건을 저장하고 2단계 시작 화면으로 간다. 대결은 "행성 충돌 실행"으로 시작한다.
   const start = () => { saving.current = saving.current.then(() => Api.savePreferences(profile)).then(() => undefined, (e: Error) => setError(e.message)); setIntro(true); setStep('시간표'); };
@@ -169,6 +199,7 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }
     <View style={{ marginHorizontal: 12 }}>
       <View style={{ gap: 32, marginBottom: 40 }}>
         <Text accessibilityRole="header" style={s.title}>수강 계획</Text>
+        {step === '조건' ? picker : null}
         <Steps now={step} open={ids.length > 0 && !committee.running} onGo={setStep} />
       </View>
       <ErrorBox message={error} />
@@ -240,7 +271,7 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }
       ) : null}
       {step === '바쁜 주' ? (
         <ForecastView catalog={catalog} school={school} reading={reading} ids={ids} result={result} confirmed={same(ids, confirmed)} onIds={setIds} onOpen={setOpen}
-          onConfirm={async () => { await Api.confirm(ids); setConfirmed(ids); setStep('조건'); onChanged(); onConfirmed(); }}
+          onConfirm={async () => { await Api.confirm(ids); setConfirmed(ids); if (ahead) return; setStep('조건'); onChanged(); onConfirmed(); }}
           onUpload={(sectionId) => setUpload({ kind: 'syllabus', sectionId })} />
       ) : null}
       {open ? (
@@ -252,7 +283,7 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }
           onUpload={() => { const sectionId = open; setOpen(null); setTimeout(() => setUpload({ kind: 'syllabus', sectionId }), 400); }}
           onSyllabusSaved={() => { setOpen(null); onChanged(); }} />
       ) : null}
-      {panel ? <Page title="졸업요건" onBack={() => setPanel(null)}><Requirements catalog={catalog} grad={grad} profile={profile} unknown={unknown ? unknownText : null} canUpload={unknown && !collecting} onToggle={(id) => update({ completedCourses: toggle(profile.completedCourses, id) }, true)} onNext={() => setPanel(null)} onUpload={() => openUpload('transcript')} /></Page> : null}
+      {panel ? <Page title="졸업요건" onBack={() => setPanel(null)}><Requirements term={term} catalog={catalog} grad={grad} profile={profile} unknown={unknown ? unknownText : null} canUpload={unknown && !collecting} onToggle={(id) => update({ completedCourses: toggle(profile.completedCourses, id) }, true)} onNext={() => setPanel(null)} onUpload={() => openUpload('transcript')} /></Page> : null}
       {galaxy ? <GalaxyBattle catalog={catalog} {...committee} result={result} demo={demo} onSkip={committee.skip} onClose={() => setGalaxy(false)} onRetry={() => debate()} onNext={() => { setGalaxy(false); setStep('바쁜 주'); }} /> : null}
       {upload ? <UploadSheet {...upload} catalog={catalog} demo={demo} school={school} onSchoolStatus={(id, status) => setSchool((x) => ({ ...x, [id]: status }))} onClose={() => setUpload(null)} onSaved={() => { setUpload(null); onChanged(); }} /> : null}
     </View>
@@ -260,10 +291,10 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }
 }
 
 /** 방학에는 다음 학기를 계획한다. */
-const termName = (c: Catalog) => `${toDate(new Date()) < c.semester.firstMonday ? '다음' : '이번'} 학기(${c.semester.name})`;
+const termName = (c: Catalog, ahead: boolean) => ahead ? `${c.semester.name}학기` : `${toDate(new Date()) < c.semester.firstMonday ? '다음' : '이번'} 학기(${c.semester.name})`;
 const notOpenText = (_c: Catalog) => '남은 필수 중 안 열리는 과목';
 
-function Requirements({ catalog, grad, profile, unknown, canUpload, onToggle, onNext, onUpload }: { catalog: Catalog; grad: Graduation; profile: Profile; unknown: string | null; canUpload: boolean; onToggle: (id: string) => void; onNext: () => void; onUpload: () => void }) {
+function Requirements({ term, catalog, grad, profile, unknown, canUpload, onToggle, onNext, onUpload }: { term: string; catalog: Catalog; grad: Graduation; profile: Profile; unknown: string | null; canUpload: boolean; onToggle: (id: string) => void; onNext: () => void; onUpload: () => void }) {
   const [editing, setEditing] = useState(false);
   const [more, setMore] = useState(false);
   // 이수 내역은 로그인할 때 학교에서 가져온다. 가져오지 못했을 때만 직접 올리게 한다.
@@ -317,8 +348,8 @@ function Requirements({ catalog, grad, profile, unknown, canUpload, onToggle, on
         {finder}
       </Card>
       <Card>
-        <H>{termName(catalog)}에 꼭 들어야 해요</H>
-        {grad.must.length === 0 ? <Sub>{termName(catalog)}에 꼭 들어야 하는 과목은 없어요.</Sub> : null}
+        <H>{term}에 꼭 들어야 해요</H>
+        {grad.must.length === 0 ? <Sub>{term}에 꼭 들어야 하는 과목은 없어요.</Sub> : null}
         {grad.must.map((p, i) => <PickRow key={p.courseId} pick={p} first={i === 0} />)}
       </Card>
       <Card>
@@ -490,7 +521,7 @@ function ForecastView({ catalog, school, reading, ids, result, confirmed, onIds,
   const picked = f?.weeks.find((w) => w.week === week);
   const others = (result?.plans ?? []).map((p, i) => ({ p, i })).filter(({ p }) => !same(ids, p.sections.map((x) => x.sectionId)));
   const other = others.find((x) => x.i === compare);
-  const confirm = async () => { setBusy(true); try { await onConfirm(); } catch (e) { setError((e as Error).message); setBusy(false); } };
+  const confirm = async () => { setBusy(true); try { await onConfirm(); } catch (e) { setError((e as Error).message); } setBusy(false); };
 
   const now = swaps?.key === key ? swaps.data : null;
   const offers: Offer[] = (now?.single ?? []).flatMap((x) => {
@@ -566,6 +597,9 @@ function OfferCard({ title, line, action, onPress }: { title: string; line: stri
 
 const s = StyleSheet.create({
   title: { color: C.ink, fontSize: 26, lineHeight: 32, fontWeight: '800', marginLeft: 2 },
+  terms: { ...PANEL, flexDirection: 'row', padding: 4, gap: 4, marginTop: -12 },
+  term: { flex: 1, minHeight: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  termText: { color: C.sub, fontSize: 15, lineHeight: 19, fontWeight: '500' },
   lead: { color: C.ink, fontSize: 21, lineHeight: 28, fontWeight: '800' },
   pillBtn: { minHeight: 25, borderRadius: 13, backgroundColor: C.cream, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
   pillBtnText: { color: C.dark, fontSize: 12, lineHeight: 15, fontWeight: '600' },

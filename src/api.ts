@@ -120,11 +120,17 @@ export type SemesterRecap = { semester: string; done: number; total: number; aut
 const host = Constants.expoConfig?.hostUri?.split(':')[0] || 'localhost';
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? `http://${host}:8080`;
 
-async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** 수강 계획을 세우는 학기. null 이면 서버가 정한 학기다. 수강 계획 화면의 요청에만 붙이고, 캘린더와 할 일은 늘 서버가 정한 학기를 쓴다. */
+let term: string | null = null;
+export const planTerm = { get: () => term, set: (next: string | null) => { term = next; } };
+const forTerm = (): Record<string, string> => (term ? { 'X-Semester': term } : {});
+const plan = <T,>(method: string, path: string, body?: unknown) => api<T>(method, path, body, forTerm());
+
+async function api<T>(method: string, path: string, body?: unknown, extra: Record<string, string> = {}): Promise<T> {
   const sent = session.token();
   let res: Response;
   try {
-    res = await fetch(API_URL + '/api/v1' + path, { method, headers: { 'Content-Type': 'application/json', ...auth(sent) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    res = await fetch(API_URL + '/api/v1' + path, { method, headers: { 'Content-Type': 'application/json', ...auth(sent), ...extra }, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch {
     throw new Error(OFFLINE);
   }
@@ -166,7 +172,7 @@ function post<T>(path: string, body: FormData | string, signal: AbortSignal, tim
     xhr.open('POST', API_URL + '/api/v1' + path);
     if (typeof body === 'string') xhr.setRequestHeader('Content-Type', 'application/json');
     const sent = session.token();
-    Object.entries(auth(sent)).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+    Object.entries({ ...auth(sent), ...forTerm() }).forEach(([k, v]) => xhr.setRequestHeader(k, v));
     xhr.timeout = timeout;
     xhr.onload = () => {
       let reply: any = null;
@@ -196,12 +202,15 @@ export const Api = {
   /** 학교 서버에서 받아 AI가 읽는다. backend 최악 시간(받기 65초 + PDF 전달 40초 + AI 100초)보다 길게 4분 기다린다. */
   extractSchoolSyllabus: (sectionId: string, signal: AbortSignal) =>
     post<SyllabusDraft>('/extract/syllabus/school', JSON.stringify({ sectionId }), signal, 240_000, '읽는 데 너무 오래 걸려요. 잠시 뒤 다시 불러오거나 파일을 올려 주세요.', '학교 강의계획서를 불러오지 못했어요.'),
-  readSyllabi: (sectionIds: string[]) => api<{ items: ReadStates }>('POST', '/syllabi/read', { sectionIds }),
-  syllabusStatus: () => api<{ items: SyllabusStatuses }>('GET', '/syllabi/status'),
+  readSyllabi: (sectionIds: string[]) => plan<{ items: ReadStates }>('POST', '/syllabi/read', { sectionIds }),
+  syllabusStatus: () => plan<{ items: SyllabusStatuses }>('GET', '/syllabi/status'),
   extractTranscript: (input: UploadInput, signal: AbortSignal) => upload<TranscriptDraft>('/extract/transcript', input, signal),
   saveTranscript: (courses: TakenCourse[]) => api<Profile>('PUT', '/import/transcript', { courses }),
   clock: () => api<{ now: string }>('GET', '/clock'),
   catalog: () => api<Catalog>('GET', '/catalog'),
+  /** 고를 수 있는 학기. 첫째가 서버가 정한 학기다. */
+  planTerms: () => api<Catalog['semester'][]>('GET', '/timetables/terms'),
+  planCatalog: () => plan<Catalog>('GET', '/catalog'),
   profile: () => api<Profile>('GET', '/profile'),
   saveProfile: (p: Profile) => api<Profile>('PUT', '/profile', p),
   /** 이수 과목을 고치지 않은 저장. 화면을 연 뒤에 학교에서 들어온 이수 과목을 옛값으로 지우지 않는다. */
@@ -209,11 +218,12 @@ export const Api = {
     const { completedCourses, otherCredits } = await api<Profile>('GET', '/profile');
     return api<Profile>('PUT', '/profile', { ...p, completedCourses, otherCredits });
   },
-  graduation: () => api<Graduation>('GET', '/graduation'),
-  swaps: (sectionIds: string[]) => api<SwapResult>('POST', '/timetables/swaps', { sectionIds }),
-  confirm: (sectionIds: string[]) => api<{ sections: Placed[]; forecast: Forecast }>('POST', '/timetables/confirm', { sectionIds }),
+  graduation: () => plan<Graduation>('GET', '/graduation'),
+  swaps: (sectionIds: string[]) => plan<SwapResult>('POST', '/timetables/swaps', { sectionIds }),
+  confirm: (sectionIds: string[]) => plan<{ sections: Placed[]; forecast: Forecast }>('POST', '/timetables/confirm', { sectionIds }),
   current: () => api<{ sections: Placed[]; forecast: Forecast | null }>('GET', '/timetables/current'),
-  saveSyllabus: (sectionId: string, items: SyllabusItem[]) => api<Section>('PUT', `/import/syllabi/${sectionId}`, items),
+  planCurrent: () => plan<{ sections: Placed[]; forecast: Forecast | null }>('GET', '/timetables/current'),
+  saveSyllabus: (sectionId: string, items: SyllabusItem[]) => plan<Section>('PUT', `/import/syllabi/${sectionId}`, items),
   tasks: () => api<Task[]>('GET', '/tasks'),
   today: () => api<Todo[]>('GET', '/today'),
   addTask: (t: TaskInput) => api<Task>('POST', '/tasks', t),
@@ -233,10 +243,10 @@ export const Api = {
     api<TrialReply>('POST', `/trial-sessions/${trialId}/messages`, body),
   confirmTrial: (trialId: string, body: { proposalId: string; baseRevision: number; requestId: string }) => api<TrialRevised>('POST', `/trial-sessions/${trialId}/confirm`, body),
   futureSelf: () => api<Future>('GET', '/future-self'),
-  futureSelfFor: (sectionIds: string[]) => api<Future>('POST', '/future-self', { sectionIds }),
-  semester: (sectionIds: string[]) => api<Semester>('POST', '/semester', { sectionIds }),
+  futureSelfFor: (sectionIds: string[]) => plan<Future>('POST', '/future-self', { sectionIds }),
+  semester: (sectionIds: string[]) => plan<Semester>('POST', '/semester', { sectionIds }),
   briefing: () => api<Briefing>('GET', '/briefing'),
-  startCommittee: (profile: Profile, pinned: string[], excludedCourses: string[]) => api<{ id: string }>('POST', '/committee/runs', { profile, pinned, excludedCourses }),
+  startCommittee: (profile: Profile, pinned: string[], excludedCourses: string[]) => plan<{ id: string }>('POST', '/committee/runs', { profile, pinned, excludedCourses }),
   committeeRun: (id: string, after: number) => api<CommitteeRun>('GET', `/committee/runs/${id}?after=${after}`),
   onboarding: () => api<Onboarding>('GET', '/onboarding'),
   connect: () => api<Onboarding>('POST', '/onboarding/connect'),
