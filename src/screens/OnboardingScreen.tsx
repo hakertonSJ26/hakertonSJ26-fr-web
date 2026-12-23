@@ -68,15 +68,14 @@ export function OnboardingScreen({ mode, onDone }: { mode: Mode | null; onDone: 
       <View style={{ gap: 16, paddingHorizontal: 22 }}>
         <View style={{ marginHorizontal: -38 }}><Logo /></View>
         <View style={{ gap: 3, marginTop: -16, marginBottom: 17 }}>
-          <T style={{ fontSize: 20, lineHeight: 25, fontWeight: '800' }}>학교 포털로 한 번만 인증하세요</T>
-          <Sub style={{ color: C.ink, fontSize: 12, lineHeight: 15 }}>비밀번호는 저장하지 않아요.</Sub>
+          <T style={{ fontSize: 20, lineHeight: 25, fontWeight: '800' }}>포털 아이디 비번으로 로그인 해주세요</T>
         </View>
         <View style={{ gap: 12 }}>
         <Field label="학번" value={studentId} onChangeText={(v) => setStudentId(v.replace(/\D/g, '').slice(0, 10))} placeholder="학번 8자리" keyboardType="number-pad" autoComplete="off" autoCorrect={false} />
         <Field label="비밀번호" value={password} onChangeText={setPassword} placeholder="포털 비밀번호" secureTextEntry autoComplete="off" autoCorrect={false} autoCapitalize="none" onSubmitEditing={() => { if (studentId && password) void start(); }} />
         </View>
         <ErrorBox message={error} />
-        <Btn title="포털로 인증하기" disabled={!studentId || !password} onPress={() => void start()} />
+        <Btn title="로그인하기" disabled={!studentId || !password} onPress={() => void start()} />
       </View>
     );
   }
