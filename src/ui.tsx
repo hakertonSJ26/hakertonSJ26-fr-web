@@ -92,6 +92,16 @@ export function Field({ label, error, style, ...props }: TextInputProps & { labe
   );
 }
 
+/** 이름을 왼쪽에 두는 짧은 입력칸. Figma 일정 추가의 "시작 [18:00]  끝 [20:00]". */
+export function InlineField({ label, style, ...props }: TextInputProps & { label: string }) {
+  return (
+    <View style={[s.row, { gap: 14 }, style]}>
+      <Text style={[s.label, { flexShrink: 0 }]}>{label}</Text>
+      <TextInput accessibilityLabel={label} placeholderTextColor="#A9A3C4" style={[s.input, { width: 102, minHeight: 37, borderRadius: 19, textAlign: 'center', paddingHorizontal: 8 }]} {...props} />
+    </View>
+  );
+}
+
 export const ErrorBox = ({ message }: { message: string | null }) =>
   message ? <View accessibilityRole="alert" style={s.error}><Text style={{ color: C.danger, fontSize: 15, lineHeight: 21 }}>{message}</Text></View> : null;
 export const Loading = ({ label }: { label: string }) => <Row style={{ justifyContent: 'center', padding: 24 }}><ActivityIndicator color={C.gold} /><Sub>{label}</Sub></Row>;

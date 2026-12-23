@@ -15,6 +15,8 @@ export function useCommittee(onDone: (r: GenerateResult) => void) {
   const [ai, setAi] = useState(false);
   const [restarted, setRestarted] = useState(false);
   const [skipping, setSkipping] = useState(false);
+  // 받은 발언 속 과목 수. 서버가 토론을 끝냈다고 알려 준 뒤에만 전체 과목 수로 쓴다.
+  const [topics, setTopics] = useState<{ count: number; final: boolean }>({ count: 0, final: false });
   const queue = useRef<CommitteeEvent[]>([]);
   const skipped = useRef(false);
   const turn = useRef(0); // 새 토론을 시작하면 이전 조회는 멈추고 늦게 온 응답은 버린다
@@ -52,6 +54,7 @@ export function useCommittee(onDone: (r: GenerateResult) => void) {
     setRestarted(false);
     setAi(false);
     setShown([]);
+    setTopics({ count: 0, final: false });
     setError(null);
     setRunning(true);
     const fail = (e: unknown) => { setRunning(false); setError(e instanceof Error ? e.message : '토론이 끊겼어요.'); };
@@ -59,6 +62,7 @@ export function useCommittee(onDone: (r: GenerateResult) => void) {
     try { id = (await Api.startCommittee(profile, pinned, excludedCourses)).id; } catch (e) { if (mine === turn.current) fail(e); return; }
     let after = 0;
     let failures = 0;
+    let count = 0;
     const poll = async () => {
       if (mine !== turn.current) return;
       try {
@@ -68,8 +72,11 @@ export function useCommittee(onDone: (r: GenerateResult) => void) {
         after = run.next;
         setAi(run.ai);
         const reset = run.events.map((e) => e.type).lastIndexOf('reset');
-        if (reset >= 0) { queue.current = []; setShown([]); setRestarted(true); }
-        queue.current.push(...run.events.slice(reset + 1));
+        if (reset >= 0) { queue.current = []; setShown([]); setRestarted(true); count = 0; }
+        const fresh = run.events.slice(reset + 1);
+        queue.current.push(...fresh);
+        count += fresh.filter((e) => e.type === 'topic').length;
+        setTopics({ count, final: run.finished });
         if (skipped.current) flush(queue.current.length);
         if (run.finished) return;
       } catch (e) {
@@ -81,7 +88,7 @@ export function useCommittee(onDone: (r: GenerateResult) => void) {
     void poll();
   }, [flush, stop]);
   const skip = useCallback(() => { skipped.current = true; setSkipping(true); flush(queue.current.length); }, [flush]);
-  return { shown, running, error, ai, restarted, skipping, start, skip };
+  return { shown, running, error, ai, restarted, skipping, topics, start, skip };
 }
 
 type LogProps = { shown: CommitteeEvent[]; running: boolean; error: string | null; ai: boolean; restarted: boolean; skipping: boolean; onSkip: () => void };

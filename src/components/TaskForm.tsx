@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Api, type Task, type TaskType } from '../api';
 import { TYPE_NAME, dateOf, isDate, isTime, timeOf } from '../theme';
-import { Btn, Chip, ErrorBox, Field, Row, Sheet, Sub } from '../ui';
+import { Btn, Chip, ErrorBox, Field, InlineField, Row, Sheet, Sub } from '../ui';
 
 const TYPES: TaskType[] = ['EVENT', 'ASSIGNMENT', 'EXAM', 'LECTURE', 'BOOK'];
 
@@ -41,10 +41,12 @@ export function TaskForm({ task, date, onClose, onSaved }: { task: Task | null; 
       <Sub>종류</Sub>
       <Row style={{ flexWrap: 'wrap' }}>{TYPES.map((t) => <Chip key={t} title={TYPE_NAME[t]} on={type === t} onPress={() => pickType(t)} />)}</Row>
       <Field label="날짜" value={day} onChangeText={setDay} placeholder="2027-03-02" />
-      <Row>
-        {event ? <Field label="시작" value={start} onChangeText={setStart} placeholder="18:00" style={{ flex: 1 }} /> : null}
-        <Field label={event ? '끝' : '마감 시각'} value={end} onChangeText={setEnd} placeholder="23:59" style={{ flex: 1 }} />
-      </Row>
+      {event ? (
+        <Row style={{ gap: 24 }}>
+          <InlineField label="시작" value={start} onChangeText={setStart} placeholder="18:00" />
+          <InlineField label="끝" value={end} onChangeText={setEnd} placeholder="20:00" />
+        </Row>
+      ) : <Field label="마감 시각" value={end} onChangeText={setEnd} placeholder="23:59" />}
       {event ? null : <Field label="예상 시간 (비우면 자동으로 계산해요)" value={hours} onChangeText={setHours} keyboardType="decimal-pad" placeholder="예: 3" />}
       <ErrorBox message={error} />
       <Btn title="저장" disabled={busy} onPress={save} />
