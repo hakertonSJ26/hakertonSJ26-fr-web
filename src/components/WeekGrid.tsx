@@ -6,10 +6,11 @@ import { findSection } from './TimetableGrid';
 import { Text } from '../text';
 
 const ROW = 38.2;
+const DUE = 20;
 const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 type Block = { key: string; day: number; from: number; to: number; title: string; color: string; done?: boolean };
 
-/** 2-2 주간. 수업은 노랑, 작업 시간은 보라, 개인 일정은 분홍. 시간이 정해진 것만 그린다. */
+/** 2-2 주간. 수업은 노랑, 작업 시간은 보라, 개인 일정은 분홍. 시간이 정해진 것만 그리고, 마감은 요일 아래에 개수로 보여 준다. */
 export function WeekGrid({ days, tasks, sections, catalog, onPress }: { days: string[]; tasks: Task[]; sections: Placed[]; catalog: Catalog | null; onPress: (date: string) => void }) {
   const blocks: Block[] = [];
   // 수업은 학기 안에 있는 주에만 그린다.
@@ -28,16 +29,28 @@ export function WeekGrid({ days, tasks, sections, catalog, onPress }: { days: st
     const to = dateOf(t.dueAt) === dateOf(t.startAt) ? minutes(timeOf(t.dueAt)) : 24 * 60;
     blocks.push({ key: `t${t.id}`, day, from, to: Math.max(to, from + 30), title: t.title, color: t.type === 'EVENT' && !t.blockFor ? C.eventBlock : C.workBlock, done: t.status === 'DONE' });
   }
-  const last = Math.max(5, ...blocks.map((b) => b.day));
+  // 화면 아래 '이번 주 마감'과 같은 기준으로 센다.
+  const dues = days.map((d) => tasks.filter((t) => t.dueAt && !t.startAt && dateOf(t.dueAt) === d));
+  const last = Math.max(5, ...blocks.map((b) => b.day), ...dues.map((d, i) => (d.length ? i + 1 : 0)));
+  const hasDue = dues.some((d) => d.length > 0);
   const start = Math.min(9, ...blocks.map((b) => Math.floor(b.from / 60)));
   const end = Math.max(18, ...blocks.map((b) => Math.ceil(b.to / 60)));
   const hours = Array.from({ length: end - start }, (_, i) => start + i);
   return (
     <View style={{ gap: 10 }}>
       <View style={{ flexDirection: 'row' }}>
-        <View style={{ width: 26, paddingTop: 13 }}>{[...hours, end].map((h) => <Text key={h} style={[s.hour, { height: ROW }]}>{h}</Text>)}</View>
+        <View style={{ width: 26, paddingTop: hasDue ? 13 + DUE : 13 }}>{[...hours, end].map((h) => <Text key={h} style={[s.hour, { height: ROW }]}>{h}</Text>)}</View>
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: 'row' }}>{Array.from({ length: last }, (_, i) => <Text key={i} style={s.day}>{DAYS[i + 1]}</Text>)}</View>
+          {hasDue ? (
+            <View style={{ flexDirection: 'row', height: DUE }}>
+              {dues.slice(0, last).map((d, i) => (d.length ? (
+                <Pressable key={i} accessibilityRole="button" accessibilityLabel={`${DAYS[i + 1]}요일 마감 ${d.length}개`} hitSlop={{ top: 12, bottom: 8 }} onPress={() => onPress(days[i])} style={s.due}>
+                  <Text style={[s.dueText, d.every((t) => t.status === 'DONE') && { color: C.faint }]}>마감 {d.length}</Text>
+                </Pressable>
+              ) : <View key={i} style={s.due} />))}
+            </View>
+          ) : null}
           <View style={{ height: hours.length * ROW }}>
             {[...hours, end].map((h, i) => <View key={h} style={[s.rule, { top: i * ROW }]} />)}
             {blocks.map((b) => (
@@ -56,6 +69,8 @@ export function WeekGrid({ days, tasks, sections, catalog, onPress }: { days: st
 const s = StyleSheet.create({
   hour: { fontSize: 10, lineHeight: 12, fontWeight: '500', color: C.faint },
   day: { flex: 1, height: 13, lineHeight: 13, textAlign: 'center', fontSize: 11, fontWeight: '700', color: C.faint },
+  due: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  dueText: { fontSize: 10, lineHeight: 12, fontWeight: '700', color: C.gold },
   rule: { position: 'absolute', left: 0, right: 0, height: 0.75, backgroundColor: C.faint },
   block: { position: 'absolute', paddingHorizontal: 2 },
   fill: { flex: 1, borderRadius: 4, padding: 5, overflow: 'hidden' },
