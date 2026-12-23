@@ -82,11 +82,6 @@ export type CollectState = 'NONE' | 'RUNNING' | 'DONE' | 'FAILED';
 export type SyncResult = { imported: number; removed: number; courses: number; syncedAt: string };
 export type AiStatus = { provider: 'MOCK' | 'CLAUDE' | 'OFF'; model: string | null; calls: number; callLimit: number; estimatedCostUsd: number; spentUsd: number | null; budgetUsd: number };
 export type CommitteeRun = { events: CommitteeEvent[]; next: number; finished: boolean; ai: boolean };
-export type Requirements = {
-  sample: boolean; totalCredits: number; evidence: string;
-  groups: { category: string; name: string; credits: number; requiredCourses: string[]; evidence: string }[];
-};
-export type CourseRule = { courseId: string; prereqs: string[]; year: number };
 export type TakenCourse = { courseId: string; name: string; credits: number; category: string };
 export type SyllabusDraft = { sample: boolean; items: SyllabusItem[]; warnings: string[]; source?: 'SCHOOL' };
 /** 학교에서 분반의 강의계획서를 받아 둔 상태. */
@@ -96,7 +91,6 @@ export type SyllabusStatuses = Record<string, SyllabusStatus>;
 export class ApiError extends Error {
   constructor(message: string, readonly code?: string) { super(message); }
 }
-export type RequirementsDraft = { sample: boolean; requirements: Requirements; courseRules: CourseRule[]; unmatched: string[]; warnings: string[] };
 export type TranscriptDraft = { sample: boolean; courses: (TakenCourse & { matched: boolean })[]; totalCredits: number; warnings: string[] };
 /** 올릴 파일. 웹은 file, 휴대폰은 uri 로 보낸다. */
 export type UploadFile = { uri: string; name: string; type: string; size?: number; file?: Blob };
@@ -200,10 +194,7 @@ export const Api = {
   extractSchoolSyllabus: (sectionId: string, signal: AbortSignal) =>
     post<SyllabusDraft>('/extract/syllabus/school', JSON.stringify({ sectionId }), signal, 240_000, '읽는 데 너무 오래 걸려요. 잠시 뒤 다시 불러오거나 파일을 올려 주세요.', '학교 강의계획서를 불러오지 못했어요.'),
   syllabusStatus: () => api<{ items: SyllabusStatuses }>('GET', '/syllabi/status'),
-  extractRequirements: (input: UploadInput, signal: AbortSignal) => upload<RequirementsDraft>('/extract/requirements', input, signal),
   extractTranscript: (input: UploadInput, signal: AbortSignal) => upload<TranscriptDraft>('/extract/transcript', input, signal),
-  saveRequirements: (r: Requirements) => api<unknown>('PUT', '/import/requirements', r),
-  saveCourseRules: (rules: CourseRule[]) => api<CourseRule[]>('PUT', '/import/course-rules', rules),
   saveTranscript: (courses: TakenCourse[]) => api<Profile>('PUT', '/import/transcript', { courses }),
   clock: () => api<{ now: string }>('GET', '/clock'),
   catalog: () => api<Catalog>('GET', '/catalog'),
