@@ -1,6 +1,6 @@
 import Slider from '@react-native-community/slider';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import { Api, type Catalog, type Forecast, type Future, type GenerateResult, type Graduation, type Mode, type Profile, type ReadStates, type Semester, type SwapResult, type SyllabusStatuses, type Weights } from '../api';
 import { CommitteeLog, useCommittee } from '../components/Committee';
 import { Constellation } from '../components/Constellation';
@@ -453,6 +453,11 @@ const ro = (w: string) => { const c = w.charCodeAt(w.length - 1) - 0xac00; const
 type Offer = { title: string; done: string; ids: string[]; before: number; after: number };
 
 /** 16주 별자리. 가장 바쁜 주를 보여 주고, 분반을 바꾸면 붉은 별이 작아진다. */
+/**
+ * Figma 처럼 버튼을 탭 막대 위에 붙여 둔다. 지나가는 카드는 버튼 뒤에서 흐려져 사라진다.
+ * sticky 는 웹에서만 되고, 휴대폰 앱에서는 내용 맨 아래에 그대로 있다.
+ */
+const STICKY = Platform.OS === 'web' ? ({ position: 'sticky', bottom: 0, zIndex: 1, marginHorizontal: -28, marginBottom: -130, paddingHorizontal: 28, paddingTop: 26, paddingBottom: 115, backgroundImage: 'linear-gradient(180deg, rgba(57,48,107,0) 0%, #39306B 24px, #443A7E 100%)' } as unknown as ViewStyle) : null;
 function ForecastView({ catalog, school, reading, ids, result, confirmed, onIds, onOpen, onConfirm, onUpload }: {
   catalog: Catalog; school: SyllabusStatuses; reading: ReadStates; ids: string[]; result: GenerateResult | null; confirmed: boolean; onIds: (ids: string[]) => void; onOpen: (id: string) => void; onConfirm: () => Promise<void>; onUpload: (sectionId: string) => void;
 }) {
@@ -506,7 +511,7 @@ function ForecastView({ catalog, school, reading, ids, result, confirmed, onIds,
   const order = ['과제', '시험', '퀴즈', '발표'];
   return (
     <View>
-      <Text accessibilityRole="header" style={s.peak}>{!f ? '16주를 내다보고 있어요' : !f.peakHours ? '아직 잡힌 공부량이 없어요' : calmer ? '붉은 별이 작아졌어요' : `${f.peakWeek}주차가 가장 바빠요`}</Text>
+      <Text accessibilityRole="header" style={s.peak}>{!f ? '16주를 내다보고 있어요' : !f.peakHours ? '아직 잡힌 공부량이 없어요' : calmer ? '붉은 별이 작아졌어요' : `${f.peakWeek}주차가 가장 바빠요.`}</Text>
       <Text style={s.peakSub}>{waiting ? `강의계획서 ${waiting}개를 읽고 있어요. 다 읽으면 별이 바뀌어요` : missing.length ? `강의계획서가 없는 ${missing.length}과목은 빠졌어요` : '별이 크고 붉을수록 바쁜 주예요'}</Text>
       <ErrorBox message={error} />
       {f ? <View style={{ marginHorizontal: -28, marginTop: 22 }}><Constellation forecast={f} scale={Math.max(f.peakHours, undo?.offer.before ?? 0)} selected={week} onSelect={setWeek} /></View> : !error ? <Loading label="16주를 내다보는 중" /> : null}
@@ -520,7 +525,6 @@ function ForecastView({ catalog, school, reading, ids, result, confirmed, onIds,
       {undo ? <OfferCard title={undo.offer.done} line={`가장 바쁜 주 ${undo.offer.before}시간 → ${undo.offer.after}시간`} action="되돌리기" onPress={() => { setChanged(null); onIds(undo.from); }} />
         : first ? <OfferCard title={first.title} line={`가장 바쁜 주 ${first.before}시간 → ${first.after}시간`} action="바꾸기" onPress={() => apply(first)} />
         : now && now.currentPeak > 0 ? <OfferCard title="지금 조합이 가장 여유로워요" line="바꿔도 더 줄어들지 않아요" /> : null}
-      <View style={{ marginTop: 28 }}><BigBtn title={confirmed ? '정한 시간표예요' : '이 시간표로 정하기'} disabled={busy || confirmed} onPress={() => void confirm()} /></View>
       <More title="더 자세히 보기" open={more} onPress={() => setMore(!more)} />
       {more ? (
         <View style={{ gap: 14 }}>
@@ -547,6 +551,7 @@ function ForecastView({ catalog, school, reading, ids, result, confirmed, onIds,
           {future?.text ? <View style={{ backgroundColor: C.stormSoft, borderRadius: 14, padding: 14, gap: 4 }}><Sub style={{ color: C.storm, fontWeight: '800' }}>⏳ {future.facts?.week}주차의 나</Sub><T>{future.text}</T></View> : null}
         </View>
       ) : null}
+      <View style={[{ marginTop: 16 }, STICKY]}><BigBtn title={confirmed ? '정한 시간표예요' : '이 시간표로 정하기'} disabled={busy || confirmed} onPress={() => void confirm()} /></View>
     </View>
   );
 }

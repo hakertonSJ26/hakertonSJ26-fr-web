@@ -134,10 +134,10 @@ export function Opinions({ catalog, ids, grad, forecast }: { catalog: Catalog; i
 const s = StyleSheet.create({
   steps: { flexDirection: 'row', justifyContent: 'space-between', alignSelf: 'center', width: 250 },
   step: { alignItems: 'center', gap: 6, width: 56 },
-  line: { position: 'absolute', left: 28, right: 28, top: 12, height: 2, backgroundColor: '#8E8A99' },
-  dot: { width: 25, height: 25, borderRadius: 13, backgroundColor: '#9E9AA8', alignItems: 'center', justifyContent: 'center' },
+  line: { position: 'absolute', left: 28, right: 28, top: 12, height: 2, backgroundColor: '#A0A0A0' },
+  dot: { width: 25, height: 25, borderRadius: 13, backgroundColor: '#A0A0A0', alignItems: 'center', justifyContent: 'center' },
   dotText: { color: C.dark, fontSize: 13, lineHeight: 16, fontWeight: '600' },
-  stepText: { color: '#BDB9C9', fontSize: 12, lineHeight: 15, fontWeight: '500' },
+  stepText: { color: '#ADB5BD', fontSize: 12, lineHeight: 15, fontWeight: '500' },
   big: { minHeight: 45, borderRadius: 23, backgroundColor: C.main, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, marginHorizontal: -2 },
   bigText: { color: C.white, fontSize: 16, lineHeight: 20, fontWeight: '600' },
   more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, paddingHorizontal: 15 },
