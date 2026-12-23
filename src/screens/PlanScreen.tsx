@@ -19,7 +19,7 @@ import { Text } from '../text';
 const same = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
 const toggle = <V,>(list: V[], v: V) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
-export function PlanScreen({ version, mode, onChanged, onConfirmed, onSettings, onFull }: { version: number; mode: Mode | null; onChanged: () => void; onConfirmed: () => void; onSettings: () => void; onFull: (full: boolean) => void }) {
+export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed, onSettings, onFull }: { version: number; mode: Mode | null; collecting: boolean; onChanged: () => void; onConfirmed: () => void; onSettings: () => void; onFull: (full: boolean) => void }) {
   const [step, setStep] = useState<PlanStep>('조건');
   const [known, setKnown] = useState<Known | null>(null); // 스위치를 꺼도 다시 켤 수 있게 원래 값을 기억한다
   const local = useRef<Profile | null>(null);
@@ -131,6 +131,9 @@ export function PlanScreen({ version, mode, onChanged, onConfirmed, onSettings, 
   /** iOS 는 창이 닫히는 중에 새 창을 띄우지 못해 잠깐 기다린다. */
   const openUpload = (kind: UploadKind) => { setPanel(null); setTimeout(() => setUpload({ kind }), 400); };
   const plans = result?.plans ?? [];
+  // 들은 과목을 모르면 필수 과목이 모두 '꼭 들을 과목'으로 나온다. 1학년은 다 가져온 뒤에도 비어 있을 수 있다.
+  const unknown = !profile.completedCourses.length && !profile.otherCredits && (collecting || profile.year >= 2);
+  const unknownText = collecting ? '들은 과목을 확인하는 중이에요' : '이수 내역을 올리면 알려 드려요';
   const chosen = plans.findIndex((p) => same(ids, p.sections.map((x) => x.sectionId)));
   const start = () => { saving.current = saving.current.then(() => Api.savePreferences(profile)).then(() => undefined, (e: Error) => setError(e.message)); debate(); };
 
@@ -152,8 +155,9 @@ export function PlanScreen({ version, mode, onChanged, onConfirmed, onSettings, 
           <Pressable accessibilityRole="button" accessibilityLabel="졸업요건과 꼭 들을 과목 보기" onPress={() => setPanel('요건')} style={s.must}>
             <Text style={s.mustLabel}>{grad.groups.length ? '이번 학기에 꼭 들을 과목' : '졸업요건'}</Text>
             <Row style={{ flexWrap: 'wrap' }}>
-              {grad.must.map((m) => <View key={m.courseId} style={s.course}><Text style={s.courseText}>{m.name}</Text></View>)}
-              {grad.must.length ? null : <View style={s.course}><Text style={s.courseText}>{grad.groups.length ? '꼭 들을 과목이 없어요' : '아직 가져온 졸업요건이 없어요'}</Text></View>}
+              {unknown && grad.groups.length ? <View style={s.course}><Text style={s.courseText}>{unknownText}</Text></View> : null}
+              {unknown ? null : grad.must.map((m) => <View key={m.courseId} style={s.course}><Text style={s.courseText}>{m.name}</Text></View>)}
+              {(unknown && grad.groups.length) || grad.must.length ? null : <View style={s.course}><Text style={s.courseText}>{grad.groups.length ? '꼭 들을 과목이 없어요' : '아직 가져온 졸업요건이 없어요'}</Text></View>}
             </Row>
           </Pressable>
           <ConditionToggles known={known} profile={profile} onChange={update} />
@@ -221,14 +225,14 @@ export function PlanScreen({ version, mode, onChanged, onConfirmed, onSettings, 
           onUpload={() => { const sectionId = open; setOpen(null); setTimeout(() => setUpload({ kind: 'syllabus', sectionId }), 400); }}
           onSyllabusSaved={() => { setOpen(null); onChanged(); }} />
       ) : null}
-      {panel ? <Page title="졸업요건" onBack={() => setPanel(null)}><Requirements catalog={catalog} grad={grad} profile={profile} onToggle={(id) => update({ completedCourses: toggle(profile.completedCourses, id) }, true)} onNext={() => setPanel(null)} onUpload={openUpload} /></Page> : null}
+      {panel ? <Page title="졸업요건" onBack={() => setPanel(null)}><Requirements catalog={catalog} grad={grad} profile={profile} unknown={unknown ? unknownText : null} onToggle={(id) => update({ completedCourses: toggle(profile.completedCourses, id) }, true)} onNext={() => setPanel(null)} onUpload={openUpload} /></Page> : null}
       {recap ? <RecapSheet onClose={() => setRecap(false)} /> : null}
       {upload ? <UploadSheet {...upload} catalog={catalog} currentIds={ids} demo={demo} school={school} onSchoolStatus={(id, status) => setSchool((x) => ({ ...x, [id]: status }))} onClose={() => setUpload(null)} onSaved={() => { setUpload(null); onChanged(); }} /> : null}
     </View>
   );
 }
 
-function Requirements({ catalog, grad, profile, onToggle, onNext, onUpload }: { catalog: Catalog; grad: Graduation; profile: Profile; onToggle: (id: string) => void; onNext: () => void; onUpload: (kind: UploadKind) => void }) {
+function Requirements({ catalog, grad, profile, unknown, onToggle, onNext, onUpload }: { catalog: Catalog; grad: Graduation; profile: Profile; unknown: string | null; onToggle: (id: string) => void; onNext: () => void; onUpload: (kind: UploadKind) => void }) {
   const [editing, setEditing] = useState(false);
   const [more, setMore] = useState(false);
   const uploads = (
@@ -249,6 +253,28 @@ function Requirements({ catalog, grad, profile, onToggle, onNext, onUpload }: { 
       </>
     );
   }
+  const finder = (
+    <>
+      <Btn title={editing ? '이수 과목 닫기' : '이수한 과목 고치기'} tone="soft" onPress={() => setEditing(!editing)} />
+      {editing ? (
+        <Finder label="과목 이름으로 찾기" items={catalog.courses} name={(c) => c.name} chosen={(c) => profile.completedCourses.includes(c.id)}
+          chip={(c) => <Chip key={c.id} title={c.name} on={profile.completedCourses.includes(c.id)} color={C.main} onPress={() => onToggle(c.id)} />} />
+      ) : null}
+    </>
+  );
+  if (unknown) {
+    return (
+      <>
+        <Card>
+          <H>{unknown}</H>
+          <T>들은 과목을 알아야 남은 학점과 꼭 들을 과목을 보여 드릴 수 있어요.</T>
+          {finder}
+          {uploads}
+        </Card>
+        <Btn title="조건 고르러 가기" onPress={onNext} />
+      </>
+    );
+  }
   return (
     <>
       <Card>
@@ -261,11 +287,7 @@ function Requirements({ catalog, grad, profile, onToggle, onNext, onUpload }: { 
             {g.missingCourses.length ? <Sub>남은 필수: {g.missingCourses.join(', ')}</Sub> : null}
           </View>
         ))}
-        <Btn title={editing ? '이수 과목 닫기' : '이수한 과목 고치기'} tone="soft" onPress={() => setEditing(!editing)} />
-        {editing ? (
-          <Finder label="과목 이름으로 찾기" items={catalog.courses} name={(c) => c.name} chosen={(c) => profile.completedCourses.includes(c.id)}
-            chip={(c) => <Chip key={c.id} title={c.name} on={profile.completedCourses.includes(c.id)} color={C.main} onPress={() => onToggle(c.id)} />} />
-        ) : null}
+        {finder}
       </Card>
       <Card>
         <H>이번 학기에 꼭 들어야 해요</H>
