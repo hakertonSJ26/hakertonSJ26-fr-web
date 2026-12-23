@@ -3,8 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 FE="${FRONTEND_DIR:-../hakertonSJ26-frontend}"
-rm -rf src assets
-git -C "$FE" archive HEAD -- App.tsx index.ts app.json tsconfig.json package.json package-lock.json src assets | tar -x
+rm -rf src assets public
+git -C "$FE" archive HEAD -- App.tsx index.ts app.json tsconfig.json package.json package-lock.json src assets public | tar -x
 node -e '
 const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json"));
 p.scripts.build="expo export --platform web --output-dir dist";
