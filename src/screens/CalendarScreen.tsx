@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Api, type Catalog, type Forecast, type Onboarding, type Placed, type Task } from '../api';
 import { CompleteSheet } from '../components/CompleteSheet';
+import { RecapSheet } from '../components/RecapSheet';
 import { TaskForm } from '../components/TaskForm';
 import { WeekGrid } from '../components/WeekGrid';
 import { C, DAYS, TYPE_COLOR, TYPE_NAME, addDays, dateOf, pad, shortDate, timeOf, weekday } from '../theme';
@@ -26,6 +27,7 @@ export function CalendarScreen({ version, today, onChanged, welcome, onWelcomeDo
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<{ task: Task | null } | null>(null);
   const [finishing, setFinishing] = useState<Task | null>(null);
+  const [recap, setRecap] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -56,7 +58,13 @@ export function CalendarScreen({ version, today, onChanged, welcome, onWelcomeDo
   const weekDue = tasks.filter((t) => t.dueAt && !t.startAt && weekDays.includes(dateOf(t.dueAt))).sort((a, b) => a.dueAt!.localeCompare(b.dueAt!));
   const reopen = async (t: Task) => { try { await Api.reopen(t.id); onChanged(); } catch (e) { setError((e as Error).message); } };
 
-  const add = <Btn title="일정 추가" onPress={() => setForm({ task: null })} />;
+  const add = <Btn title="일정 추가" style={s.wide} onPress={() => setForm({ task: null })} />;
+  // Figma 월간 화면: 일정 추가 아래 크림색 "학기 결산" 버튼.
+  const recapBtn = (
+    <Pressable accessibilityRole="button" onPress={() => setRecap(true)} style={({ pressed }) => [s.wide, s.recap, { opacity: pressed ? 0.75 : 1 }]}>
+      <Text style={s.recapText}>학기 결산</Text>
+    </Pressable>
+  );
   const school = welcome ? welcome.sources.filter((x) => x.key !== 'TRANSCRIPT' && x.key !== 'SYLLABUS').reduce((n, x) => n + Math.max(0, x.count), 0) : 0;
   /** Figma 에는 없는 보기 전환·이전/다음. 제목 오른쪽 빈자리에 작게 둔다. */
   const nav = (label: string, move: (n: number) => void) => (
@@ -71,7 +79,7 @@ export function CalendarScreen({ version, today, onChanged, welcome, onWelcomeDo
     </View>
   );
   return (
-    <View style={view === '주' ? { gap: 26, paddingTop: 5 } : { gap: 20 }}>
+    <View style={view === '주' ? { gap: 18, paddingTop: 5 } : { gap: 20 }}>
       <ErrorBox message={error} />
       {view === '주' ? (
         <Card style={s.weekCard}>
@@ -85,7 +93,7 @@ export function CalendarScreen({ version, today, onChanged, welcome, onWelcomeDo
       ) : null}
       {view === '주' ? add : null}
       {view === '주' && weekDue.length ? (
-        <Card>
+        <Card style={s.wide}>
           <T style={s.day}>이번 주 마감</T>
           {weekDue.map((t) => (
             <Pressable key={t.id} accessibilityRole="button" onPress={() => { setDay(dateOf(t.dueAt!)); setView('일'); }}>
@@ -146,8 +154,9 @@ export function CalendarScreen({ version, today, onChanged, welcome, onWelcomeDo
           );
         })}
       </Card> : null}
-      {view !== '주' && !(welcome && view === '월') ? add : null}
+      {view !== '주' && !(welcome && view === '월') ? <View style={{ gap: 14 }}>{add}{recapBtn}</View> : null}
       {form ? <TaskForm task={form.task} date={day} onClose={() => setForm(null)} onSaved={() => { setForm(null); onChanged(); }} /> : null}
+      {recap ? <RecapSheet onClose={() => setRecap(false)} /> : null}
       {finishing ? <CompleteSheet task={finishing} onClose={() => setFinishing(null)} onDone={() => { setFinishing(null); onChanged(); }} /> : null}
     </View>
   );
@@ -158,11 +167,14 @@ function Arrow({ label, text, onPress }: { label: string; text: string; onPress:
 }
 
 const s = StyleSheet.create({
+  wide: { marginHorizontal: 10 },
+  recap: { minHeight: 45, borderRadius: 23, backgroundColor: C.cream, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  recapText: { color: C.dark, fontSize: 15, lineHeight: 19, fontWeight: '700' },
   month: { color: C.cream, fontFamily: 'Dimbo', fontSize: 42, lineHeight: 41 },
   nav: { flexDirection: 'row', alignItems: 'center', marginVertical: -8 },
   view: { width: 24, alignItems: 'center' },
   viewText: { color: C.faint, fontSize: 12, lineHeight: 15, fontWeight: '700' },
-  weekCard: { paddingLeft: 18, paddingRight: 23, paddingTop: 21, paddingBottom: 0, gap: 10 },
+  weekCard: { marginHorizontal: 10, paddingLeft: 18, paddingRight: 23, paddingTop: 21, paddingBottom: 0, gap: 10 },
   welcome: { marginHorizontal: 12, paddingHorizontal: 18, paddingTop: 23, paddingBottom: 22, gap: 0 },
   dayCard: { marginHorizontal: 12, paddingHorizontal: 15, paddingTop: 22, paddingBottom: 19, gap: 10 },
   day: { color: C.gold, fontSize: 13, lineHeight: 15, fontWeight: '800' },

@@ -4,9 +4,9 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Api, type Catalog, type Forecast, type Future, type GenerateResult, type Graduation, type Mode, type Profile, type Semester, type SwapResult, type SyllabusStatuses, type Weights } from '../api';
 import { CommitteeLog, useCommittee } from '../components/Committee';
 import { Constellation } from '../components/Constellation';
+import { GalaxyBattle, PlanetIntro } from '../components/Galaxy';
 import { LoadChart } from '../components/LoadChart';
 import { BigBtn, ConditionToggles, More, Opinions, PlanTabs, Steps, headline, planLabel, type Known, type PlanStep } from '../components/PlanParts';
-import { RecapSheet } from '../components/RecapSheet';
 import { SectionSheet } from '../components/SectionSheet';
 import { SemesterSim } from '../components/SemesterSim';
 import { SchoolTag } from '../components/SyllabusItems';
@@ -42,7 +42,8 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }
   const [upload, setUpload] = useState<{ kind: UploadKind; sectionId?: string } | null>(null);
   const [school, setSchool] = useState<SyllabusStatuses>({});
   const [stale, setStale] = useState(false); // 토론 뒤에 우선순위를 바꿨다
-  const [recap, setRecap] = useState(false);
+  const [intro, setIntro] = useState(false); // 2단계 시작: 행성 충돌 실행을 기다린다
+  const [galaxy, setGalaxy] = useState(false); // 은하 시간표 대결 화면
   const rerun = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const demo = mode?.mode === 'DEMO';
   // 다른 단계로 가면 예약해 둔 다시 토론은 취소한다.
@@ -91,9 +92,12 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }
     });
     saving.current = saving.current.then(() => ('completedCourses' in patch || 'otherCredits' in patch ? Api.saveProfile(next) : Api.savePreferences(next))).then(async () => { if (refreshGrad) setGrad(await Api.graduation()); setError(null); }).catch((e: Error) => setError(e.message));
   };
-  const debate = (p = profile, pins = pinned, out = excluded) => {
+  /** show 면 은하 시간표 대결 화면을 연다. 시연에서 슬라이더로 다시 토론할 때는 열지 않는다. */
+  const debate = (p = profile, pins = pinned, out = excluded, show = true) => {
     if (!p) return;
     clearTimeout(rerun.current);
+    setIntro(false);
+    if (show) setGalaxy(true);
     setStale(false);
     setResult(null);
     setStep('시간표');
@@ -124,7 +128,7 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }
     update({ weights });
     clearTimeout(rerun.current);
     // 실제 모드는 토론 한 번마다 AI 비용이 들어 버튼을 눌러야 다시 한다. 시연은 손을 멈춘 뒤 한 번만 다시 한다.
-    if (demo) rerun.current = setTimeout(() => debate({ ...profile, weights }), 1200);
+    if (demo) rerun.current = setTimeout(() => debate({ ...profile, weights }, pinned, excluded, false), 1200);
     else setStale(true);
   };
 
@@ -136,7 +140,8 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }
   const unknownText = collecting ? '들은 과목을 확인하는 중이에요' : '이수 내역을 올리면 알려 드려요';
   const term = termName(catalog);
   const chosen = plans.findIndex((p) => same(ids, p.sections.map((x) => x.sectionId)));
-  const start = () => { saving.current = saving.current.then(() => Api.savePreferences(profile)).then(() => undefined, (e: Error) => setError(e.message)); debate(); };
+  // 1단계는 조건을 저장하고 2단계 시작 화면으로 간다. 대결은 "행성 충돌 실행"으로 시작한다.
+  const start = () => { saving.current = saving.current.then(() => Api.savePreferences(profile)).then(() => undefined, (e: Error) => setError(e.message)); setIntro(true); setStep('시간표'); };
 
   return (
     <View style={{ marginHorizontal: 12 }}>
@@ -164,11 +169,11 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }
           <ConditionToggles known={known} profile={profile} onChange={update} />
           <More title={`조건 더 보기 · ${profile.targetCredits}학점, 연강 ${profile.maxConsecutive}개까지`} open={more} onPress={() => setMore(!more)} />
           {more ? <Conditions catalog={catalog} profile={profile} onChange={update} /> : null}
-          {more ? <Btn title="지난 학기 결산 보기" tone="soft" onPress={() => setRecap(true)} /> : null}
-          <View style={{ marginTop: more ? 0 : 20 }}><BigBtn title={committee.running && !demo ? '시간표를 찾는 중이에요' : '시간표 찾기'} disabled={committee.running && !demo} onPress={start} /></View>
+          <View style={{ marginTop: more ? 0 : 72 }}><BigBtn title={committee.running && !demo ? '시간표를 찾는 중이에요' : '시간표 찾기'} disabled={committee.running && !demo} onPress={start} /></View>
         </View>
       ) : null}
-      {step === '시간표' ? (
+      {step === '시간표' && (intro || (!result && !committee.running && !committee.shown.length && !committee.error)) ? <PlanetIntro disabled={committee.running} onStart={() => debate()} /> : null}
+      {step === '시간표' && !(intro || (!result && !committee.running && !committee.shown.length && !committee.error)) ? (
         <View style={{ gap: 12 }}>
           <Text style={[s.lead, { paddingHorizontal: 15 }]}>{committee.running ? '세 AI가 시간표를 짜고 있어요' : ids.length ? headline(catalog, ids) : '아직 만든 시간표가 없어요'}</Text>
           {!committee.running && plans.length ? <PlanTabs labels={plans.map((_, i) => planLabel(catalog, plans, i))} on={chosen} onPick={(i) => setIds(plans[i].sections.map((x) => x.sectionId))} /> : null}
@@ -227,7 +232,7 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }
           onSyllabusSaved={() => { setOpen(null); onChanged(); }} />
       ) : null}
       {panel ? <Page title="졸업요건" onBack={() => setPanel(null)}><Requirements catalog={catalog} grad={grad} profile={profile} unknown={unknown ? unknownText : null} onToggle={(id) => update({ completedCourses: toggle(profile.completedCourses, id) }, true)} onNext={() => setPanel(null)} onUpload={openUpload} /></Page> : null}
-      {recap ? <RecapSheet onClose={() => setRecap(false)} /> : null}
+      {galaxy ? <GalaxyBattle catalog={catalog} {...committee} result={result} demo={demo} onSkip={committee.skip} onClose={() => setGalaxy(false)} onRetry={() => debate()} onNext={() => { setGalaxy(false); setStep('바쁜 주'); }} /> : null}
       {upload ? <UploadSheet {...upload} catalog={catalog} currentIds={ids} demo={demo} school={school} onSchoolStatus={(id, status) => setSchool((x) => ({ ...x, [id]: status }))} onClose={() => setUpload(null)} onSaved={() => { setUpload(null); onChanged(); }} /> : null}
     </View>
   );
