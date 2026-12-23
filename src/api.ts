@@ -115,7 +115,6 @@ export type Inferred = { conditions: Condition[]; profile: Profile };
 export type WeekCompare = { week: number; predicted: number; actual: number | null };
 export type SemesterRecap = { semester: string; done: number; total: number; autoDone: number; busiest: WeekCompare | null; ratio: number | null; ratioRecords: number;
   mostPostponed: string | null; mostPostponedCount: number; trials: number; leadDays: number | null; type: string | null; next: string[] };
-export type YearRecap = { year: number; semesters: SemesterRecap[]; change: string | null; done: number; postponedKept: number; missed: number };
 
 // Expo Go 에서는 개발 서버를 띄운 컴퓨터의 주소를 그대로 쓴다.
 const host = Constants.expoConfig?.hostUri?.split(':')[0] || 'localhost';
@@ -251,5 +250,4 @@ export const Api = {
   addBlocks: (id: number, blocks: Block[]) => api<Task[]>('POST', `/tasks/${id}/blocks`, blocks),
   inferred: () => api<Inferred>('GET', '/profile/inferred'),
   semesterRecap: () => api<SemesterRecap>('GET', '/recap/semester'),
-  yearRecap: () => api<YearRecap>('GET', '/recap/year'),
 };

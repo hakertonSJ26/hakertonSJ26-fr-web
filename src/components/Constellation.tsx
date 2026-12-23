@@ -3,11 +3,14 @@ import { Image, Pressable, StyleSheet, View } from 'react-native';
 import type { Forecast } from '../api';
 import { C } from '../theme';
 import { Text } from '../text';
+import { scatter } from './Stars';
 
-const W = 393, H = 352;
-// 디자인의 별 자리(393 기준). 1주차부터 ㄹ자로 이어진다.
-const SPOTS = [[52, 32], [140, 13], [232, 40], [322, 16], [347, 98], [262, 120], [166, 98], [66, 122], [48, 207], [152, 203], [262, 207], [338, 191], [336, 281], [246, 299], [149, 281], [57, 303]];
-const DUST = [[8, 60], [58, 4], [108, 62], [214, 2], [262, 54], [308, 72], [386, 40], [84, 144], [130, 128], [210, 188], [376, 160], [20, 250], [218, 281], [98, 330], [300, 322], [380, 300], [196, 340]];
+const W = 393, H = 312;
+// Figma 의 별 자리(393 기준). 1주차부터 ㄹ자로 이어진다.
+const SPOTS = [[85, 45], [164, 13], [224, 38], [291, 16], [322, 78], [255, 112], [163, 92], [77, 130], [68, 184], [155, 196], [230, 176], [319, 190], [323, 247], [271, 278], [140, 268], [77, 281]];
+/** 선과 겹치지 않게 이름을 옆에 두는 주. */
+const SIDE: Record<number, 'left' | 'right'> = { 8: 'right', 12: 'left' };
+const DUST = scatter(110, 16);
 // Figma: 한가한 주는 하늘색, 보통은 노랑, 바쁘면 주황, 가장 바쁜 주는 빨강.
 const COLORS: [number, string][] = [[0, '#9EC3D6'], [0.45, '#FFE29B'], [0.75, '#FFA05C'], [0.97, '#F94040']];
 
@@ -21,7 +24,7 @@ export function Constellation({ forecast, scale, selected, onSelect }: { forecas
   });
   return (
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height: H * k + 8 }}>
-      {DUST.map(([x, y], i) => <View key={i} style={[s.dust, { left: x * k, top: y * k, opacity: 0.25 + (i % 3) * 0.2 }]} />)}
+      {DUST.map((d, i) => <View key={i} style={[s.dust, { left: d.x * width, top: d.y * H * k, opacity: d.o }]} />)}
       {stars.slice(1).map((b, i) => {
         const a = stars[i];
         const len = Math.hypot(b.x - a.x, b.y - a.y);
@@ -30,6 +33,7 @@ export function Constellation({ forecast, scale, selected, onSelect }: { forecas
       {stars.map(({ w, x, y, size, color }) => {
         const on = selected === w.week;
         const ring = size + 16;
+        const side = on ? undefined : SIDE[w.week];
         const box = Math.max(44, ring);
         return (
           <Pressable key={w.week} accessibilityRole="button" accessibilityLabel={`${w.week}주차 ${w.hours}시간`} accessibilityState={{ selected: on }} onPress={() => onSelect(w.week)} style={{ position: 'absolute', left: x - box / 2, top: y - box / 2, width: box, height: box + 14, alignItems: 'center' }}>
@@ -37,7 +41,7 @@ export function Constellation({ forecast, scale, selected, onSelect }: { forecas
               {on ? <View style={{ position: 'absolute', width: ring, height: ring, borderRadius: ring / 2, borderWidth: 1.5, borderColor: C.gold }} /> : null}
               <Image source={require('../../assets/icons/star.png')} tintColor={color} style={{ width: size, height: size }} />
             </View>
-            <Text style={[s.week, { top: box / 2 + (on ? ring : size) / 2 + 2 }, on && { fontWeight: '800' }]}>{w.week}주</Text>
+            <Text style={[s.week, side ? { top: box / 2 + 2, left: side === 'right' ? box / 2 + size / 2 - 4 : box / 2 - size / 2 - 40 } : { top: box / 2 + (on ? ring : size) / 2 + 2, left: box / 2 - 22 }, on && { fontWeight: '800' }]}>{w.week}주</Text>
           </Pressable>
         );
       })}
@@ -46,7 +50,7 @@ export function Constellation({ forecast, scale, selected, onSelect }: { forecas
 }
 
 const s = StyleSheet.create({
-  dust: { position: 'absolute', width: 2, height: 2, borderRadius: 1, backgroundColor: '#9ADCF5' },
+  dust: { position: 'absolute', width: 1.5, height: 1.5, borderRadius: 1, backgroundColor: '#97DCFF' },
   line: { position: 'absolute', height: 1.6, backgroundColor: '#5B4BA6' },
   week: { position: 'absolute', color: C.ink, fontSize: 12, lineHeight: 15, fontWeight: '500', width: 44, textAlign: 'center' },
 });

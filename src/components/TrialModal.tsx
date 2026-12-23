@@ -207,7 +207,7 @@ export function TrialModal({ taskId, title, onClose, onDecided }: { taskId: numb
 
   if (shown) {
     return (
-      <Page title="판결" onBack={() => (decided ? onDecided() : setStage('chat'))} footer={footer}>
+      <Page title="판결" onBack={() => (decided ? onDecided() : setStage('chat'))} footer={footer} stars>
         <Text style={s.proposed}>{before ? '새 판결 (제안)' : '판결 (제안)'}</Text>
         <View style={s.verdict}><Text style={s.verdictText}>{VERDICT[facts.verdict]}</Text></View>
         {judge ? <Text style={s.explain}>{judge.text.replace(/^판결[^:]*:\s*/, '')}</Text> : null}
@@ -219,7 +219,7 @@ export function TrialModal({ taskId, title, onClose, onDecided }: { taskId: numb
     );
   }
   return (
-    <Page title="미루기 우주 재판" onBack={onClose} footer={footer} follow action={over && !busy && !proposal ? { title: '판결 보기', onPress: () => setStage('verdict') } : null}>
+    <Page title="미루기 우주 재판" onBack={onClose} footer={footer} follow stars action={over && !busy && !proposal ? { title: '판결 보기', onPress: () => setStage('verdict') } : null}>
       <Text style={s.case}>사건: {title}, 미뤄도 될까?</Text>
       {!trial && !error ? <Loading label="재판을 여는 중" /> : null}
       {items.map((l, i) => {

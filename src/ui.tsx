@@ -1,8 +1,9 @@
 import React, { useRef } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, GLASS, SKY } from './theme';
 import { Text, TextInput } from './text';
+import { Stars } from './components/Stars';
 
 export function T({ children, style, lines }: { children: React.ReactNode; style?: StyleProp<TextStyle>; lines?: number }) {
   return <Text style={[s.text, style]} numberOfLines={lines}>{children}</Text>;
@@ -78,8 +79,11 @@ export function Stepper({ label, value, onChange, min, max, step = 1, unit = '' 
 }
 
 export function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
-  const web = { activeThumbColor: C.cream }; // 웹에서만 쓰는 속성. 없으면 켰을 때 손잡이가 초록색이 된다.
-  return <Switch accessibilityLabel={label} value={value} onValueChange={onChange} trackColor={{ true: C.main, false: C.line }} thumbColor={C.cream} {...web} />;
+  return (
+    <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: value }} aria-checked={value} hitSlop={10} onPress={() => onChange(!value)} style={[s.toggle, { backgroundColor: value ? C.main : C.line, alignItems: value ? 'flex-end' : 'flex-start' }]}>
+      <View style={s.knob} />
+    </Pressable>
+  );
 }
 
 export function Field({ label, error, style, ...props }: TextInputProps & { label: string; error?: string }) {
@@ -91,6 +95,9 @@ export function Field({ label, error, style, ...props }: TextInputProps & { labe
     </View>
   );
 }
+
+/** 입력칸이 아닌 것 위에 붙이는 이름. Field 의 이름과 같은 모양. */
+export const Label = ({ children }: { children: React.ReactNode }) => <Text style={s.label}>{children}</Text>;
 
 /** 이름을 왼쪽에 두는 짧은 입력칸. Figma 일정 추가의 "시작 [18:00]  끝 [20:00]". */
 export function InlineField({ label, style, ...props }: TextInputProps & { label: string }) {
@@ -124,19 +131,21 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 }
 
 /** 화면 전체를 덮는 페이지. Figma 재판·판결 화면처럼 "‹ 제목" 머리와 그라데이션 배경을 쓴다. footer 는 아래에 붙는다. follow 면 내용이 늘 때 끝으로 내려간다(채팅). */
-export function Page({ title, onBack, children, footer, follow, action }: { title: string; onBack: () => void; children: React.ReactNode; /** 제목 오른쪽 버튼 */ action?: { title: string; onPress: () => void } | null; footer?: React.ReactNode; follow?: boolean }) {
+export function Page({ title, onBack, children, footer, follow, action, lead, stars }: { title: string; onBack: () => void; children: React.ReactNode; /** 제목 오른쪽 버튼 */ action?: { title: string; onPress: () => void } | null; /** 제목 아래에 고정하는 금색 한 줄 */ lead?: string; /** 별 배경 */ stars?: boolean; footer?: React.ReactNode; follow?: boolean }) {
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const inset = useSafeAreaInsets();
   return (
     <Modal animationType="slide" onRequestClose={onBack}>
       <View style={[s.page, { paddingTop: Math.max(87, inset.top + 16), paddingBottom: Math.max(44, inset.bottom + 10) }]}>
+        {stars ? <Stars /> : null}
         <View style={s.top}>
           <Pressable accessibilityRole="button" accessibilityLabel={`${title} 닫기`} hitSlop={12} onPress={onBack} style={{ flexShrink: 1 }}>
             <Text style={s.backText}>{'<'} {title}</Text>
           </Pressable>
           {action ? <Pressable accessibilityRole="button" hitSlop={10} onPress={action.onPress} style={({ pressed }) => [s.action, pressed && { opacity: 0.75 }]}><Text style={s.actionText}>{action.title}</Text></Pressable> : null}
         </View>
-        <ScrollView ref={scroll} onContentSizeChange={() => { if (follow) scroll.current?.scrollToEnd({ animated: true }); }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10, paddingBottom: 24 }}>{children}</ScrollView>
+        {lead ? <Text style={s.lead}>{lead}</Text> : null}
+        <ScrollView style={lead ? { marginHorizontal: -30 } : undefined} ref={scroll} onContentSizeChange={() => { if (follow) scroll.current?.scrollToEnd({ animated: true }); }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10, paddingBottom: 24, paddingHorizontal: lead ? 30 : 0 }}>{children}</ScrollView>
         {footer ? <View style={{ gap: 10, paddingTop: 8 }}>{footer}</View> : null}
       </View>
     </Modal>
@@ -149,6 +158,7 @@ const s = StyleSheet.create({
   action: { minWidth: 74, minHeight: 29, borderRadius: 15, backgroundColor: C.cream, paddingHorizontal: 9, alignItems: 'center', justifyContent: 'center' },
   actionText: { color: C.dark, fontSize: 14, lineHeight: 18, fontWeight: '700' },
   backText: { color: C.white, fontSize: 24, lineHeight: 30, fontWeight: '800' },
+  lead: { color: C.gold, fontSize: 14, lineHeight: 17, fontWeight: '700', marginLeft: 13, marginTop: -1, marginBottom: 10 },
   text: { color: C.ink, fontSize: 16, lineHeight: 23 },
   h: { color: C.ink, fontSize: 19, lineHeight: 26, fontWeight: '800' },
   sub: { color: C.sub, fontSize: 14, lineHeight: 20 },
@@ -169,6 +179,8 @@ const s = StyleSheet.create({
   tagText: { fontSize: 12, fontWeight: '700' },
   step: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.inset, alignItems: 'center', justifyContent: 'center' },
   stepText: { fontSize: 22, color: C.ink },
+  toggle: { width: 40, height: 24, borderRadius: 12, padding: 2, justifyContent: 'center' },
+  knob: { width: 20, height: 20, borderRadius: 10, backgroundColor: C.cream },
   label: { color: C.ink, fontSize: 13, lineHeight: 16, fontWeight: '700', marginLeft: 3 },
   input: { minHeight: 45, borderWidth: 1, borderColor: 'transparent', borderRadius: 23, ...GLASS, paddingHorizontal: 16, fontSize: 15, fontWeight: '700', color: C.ink, backgroundColor: C.field, outlineColor: C.gold },
   error: { backgroundColor: C.dangerSoft, borderRadius: 16, padding: 12 },

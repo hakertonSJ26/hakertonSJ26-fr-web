@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Api, type Catalog, type Forecast, type Onboarding, type Placed, type Task } from '../api';
 import { CompleteSheet } from '../components/CompleteSheet';
-import { RecapSheet } from '../components/RecapSheet';
+import { RecapPage } from '../components/RecapPage';
+import { Stars } from '../components/Stars';
 import { TaskForm } from '../components/TaskForm';
 import { WeekGrid } from '../components/WeekGrid';
 import { C, DAYS, TYPE_COLOR, TYPE_NAME, addDays, dateOf, pad, shortDate, timeOf, weekday } from '../theme';
@@ -80,6 +81,7 @@ export function CalendarScreen({ version, today, onChanged, welcome, onWelcomeDo
   );
   return (
     <View style={view === '주' ? { gap: 18, paddingTop: 5 } : { gap: 20 }}>
+      {view === '주' ? <View style={s.sky}><Stars count={45} /></View> : null}
       <ErrorBox message={error} />
       {view === '주' ? (
         <Card style={s.weekCard}>
@@ -156,7 +158,7 @@ export function CalendarScreen({ version, today, onChanged, welcome, onWelcomeDo
       </Card> : null}
       {view !== '주' && !(welcome && view === '월') ? <View style={{ gap: 14 }}>{add}{recapBtn}</View> : null}
       {form ? <TaskForm task={form.task} date={day} onClose={() => setForm(null)} onSaved={() => { setForm(null); onChanged(); }} /> : null}
-      {recap ? <RecapSheet onClose={() => setRecap(false)} /> : null}
+      {recap ? <RecapPage onClose={() => setRecap(false)} /> : null}
       {finishing ? <CompleteSheet task={finishing} onClose={() => setFinishing(null)} onDone={() => { setFinishing(null); onChanged(); }} /> : null}
     </View>
   );
@@ -167,6 +169,7 @@ function Arrow({ label, text, onPress }: { label: string; text: string; onPress:
 }
 
 const s = StyleSheet.create({
+  sky: { position: 'absolute', left: -16, right: -16, top: -60, height: 760 },
   wide: { marginHorizontal: 10 },
   recap: { minHeight: 45, borderRadius: 23, backgroundColor: C.cream, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   recapText: { color: C.dark, fontSize: 15, lineHeight: 19, fontWeight: '700' },

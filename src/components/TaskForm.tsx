@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
+import { View } from 'react-native';
 import { Api, type Task, type TaskType } from '../api';
 import { TYPE_NAME, dateOf, isDate, isTime, timeOf } from '../theme';
-import { Btn, Chip, ErrorBox, Field, InlineField, Row, Sheet, Sub } from '../ui';
+import { Btn, Chip, ErrorBox, Field, InlineField, Label, Row, Sheet } from '../ui';
 
 const TYPES: TaskType[] = ['EVENT', 'ASSIGNMENT', 'EXAM', 'LECTURE', 'BOOK'];
 
@@ -36,10 +37,11 @@ export function TaskForm({ task, date, onClose, onSaved }: { task: Task | null; 
 
   return (
     <Sheet title={task ? '일정 고치기' : '일정 추가'} onClose={onClose}>
-      {task ? null : <Sub>알바·약속 같은 학교 밖 일정만 넣으면 돼요.</Sub>}
       <Field label="제목" value={title} onChangeText={setTitle} placeholder="예: 팀플 회의" autoFocus={!task} />
-      <Sub>종류</Sub>
-      <Row style={{ flexWrap: 'wrap' }}>{TYPES.map((t) => <Chip key={t} title={TYPE_NAME[t]} on={type === t} onPress={() => pickType(t)} />)}</Row>
+      <View style={{ gap: 5 }}>
+        <Label>종류</Label>
+        <Row style={{ flexWrap: 'wrap', justifyContent: 'space-between' }}>{TYPES.map((t) => <Chip key={t} title={TYPE_NAME[t]} on={type === t} onPress={() => pickType(t)} />)}</Row>
+      </View>
       <Field label="날짜" value={day} onChangeText={setDay} placeholder="2027-03-02" />
       {event ? (
         <Row style={{ gap: 24 }}>

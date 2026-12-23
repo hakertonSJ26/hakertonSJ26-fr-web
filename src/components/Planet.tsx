@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import type { Role } from '../api';
 import { C } from '../theme';
 
@@ -20,7 +20,7 @@ export function Planet({ color, size, ring, face = 'happy' }: { color: string; s
   const bar = (x: number, y: number, w: number, deg: number) => [at(x, y, w, 6.5), { borderRadius: 4 * u, backgroundColor: C.dark, transform: [{ rotate: `${deg}deg` }] }];
   return (
     <View style={{ width: size, height: size }}>
-      {ring ? <View style={[at(0, 0, 156, 46), { borderRadius: 78 * u, borderWidth: 11 * u, borderColor: '#FFE3F0', transform: [{ rotate: '-20deg' }] }]} /> : null}
+      {ring ? <Image source={require('../../assets/icons/ring.png')} style={at(0, 0, 160, 80)} /> : null}
       <View style={[StyleSheet.absoluteFill, { borderRadius: size / 2, backgroundColor: color }]} />
       {face === 'ko' ? [-17, 17].flatMap((x) => [<View key={`a${x}`} style={bar(x, 0, 18, 45)} />, <View key={`b${x}`} style={bar(x, 0, 18, -45)} />])
         : [-15.5, 15.5].map((x) => <View key={x} style={[at(x, face === 'angry' ? 4 : 1, 13, 13), { borderRadius: 7 * u, backgroundColor: C.dark }]} />)}
