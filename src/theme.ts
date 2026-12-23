@@ -2,15 +2,20 @@ import type { Role, TaskType, Kind } from './api';
 
 /** CampuStar UI(Figma) 색. 어두운 보라 배경 위에 반투명 패널을 올린다. */
 export const C = {
-  bg: '#0D0B18', bgEnd: '#443A7E', card: 'rgba(217,217,217,0.2)', edge: 'rgba(255,255,255,0.3)', inset: 'rgba(255,255,255,0.1)', sheet: '#2E2756', bar: 'rgba(84,75,130,0.97)',
+  bg: '#0D0B18', bgEnd: '#443A7E', card: 'rgba(217,217,217,0.2)', field: 'rgba(203,172,255,0.2)', badge: 'rgba(172,122,255,0.2)', edge: 'rgba(255,255,255,0.3)', inset: 'rgba(255,255,255,0.1)', sheet: '#2E2756', bar: 'rgba(92,85,135,0.985)',
   ink: '#FFFBF1', sub: '#DAD6E8', line: 'rgba(255,255,255,0.24)', white: '#FFFBF1',
-  main: '#AC7AFF', gold: '#FFE29B', pink: '#FF9FCE', cream: '#FFFBF1', dark: '#211B3F', darkSub: '#6B6680',
+  main: '#AC7AFF', gold: '#FFE29B', pink: '#FF9FCE', cream: '#FFFBF1', dark: '#211B3F', darkSub: '#6B7280', faint: '#ADB5BD', done: '#A0A0A0', deep: '#443A7E', text: '#1F2328',
   call: '#FFE29B', callSoft: 'rgba(255,226,155,0.18)', accept: '#52E7BA', reject: '#E73268', quiet: '#5D5490',
   storm: '#E0CCFF', stormSoft: 'rgba(172,122,255,0.3)', danger: '#FFB9CC', dangerSoft: 'rgba(255,90,130,0.24)', warn: '#FFE29B', warnSoft: 'rgba(255,226,155,0.18)',
-  classBlock: '#FFF0BE', workBlock: '#CBACFF', eventBlock: '#FF9FCE',
+  classBlock: '#FFF3BF', workBlock: '#CBACFF', eventBlock: '#FF9FCE',
 };
 /** 화면 전체 배경. 아래로 갈수록 밝은 보라가 된다. */
 export const SKY = { backgroundColor: C.bg, backgroundImage: `linear-gradient(180deg, ${C.bg} 0%, ${C.bgEnd} 100%)` };
+/** 수강 계획 배경. 바쁜 주 별자리는 위쪽만 보랏빛으로 밝다. */
+export const PLAN_BG = { backgroundColor: '#120F1C' };
+export const NIGHT = { backgroundColor: C.bg, backgroundImage: `linear-gradient(180deg, #3A2F70 0%, #1C1638 34%, ${C.bg} 62%)` };
+/** Figma 유리 효과. 왼쪽 위와 오른쪽 아래 테두리만 밝다. */
+export const GLASS = { boxShadow: 'inset 1px 1px 1px rgba(255,255,255,0.42), inset -1px -1px 1px rgba(255,255,255,0.3)' };
 /** 과목마다 다른 색. 글자는 모두 어두운 색(dark)으로 올린다. */
 export const COURSE_COLORS = ['#FFF0BE', '#C49FFF', '#FF9FCE', '#A9D8FF', '#B5EBCF', '#FFC9A3', '#E3DAFF', '#F2E27A'];
 

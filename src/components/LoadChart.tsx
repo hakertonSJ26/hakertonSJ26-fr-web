@@ -1,8 +1,9 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import type { Forecast } from '../api';
 import { C } from '../theme';
 import { Row, Sub } from '../ui';
+import { Text } from '../text';
 
 const HEIGHT = 150;
 
