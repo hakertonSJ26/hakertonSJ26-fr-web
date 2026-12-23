@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { Api, API_URL, type Alert, type CallSettings, type AiStatus, type Catalog, type Forecast, type Mode, type Persona, type Profile, type Student } from '../api';
+import { Api, type Alert, type CallSettings, type Catalog, type Forecast, type Mode, type Persona, type Profile, type Student } from '../api';
 import { session } from '../session';
 import { C, addDays, dateOf, isDate, isTime, shortDate, timeOf } from '../theme';
 import { Btn, Card, Chip, ErrorBox, Field, H, Loading, Row, Stepper, Sub, T, Toggle } from '../ui';
@@ -9,7 +9,6 @@ const PERSONAS: { key: Persona; name: string }[] = [{ key: 'FRIEND', name: '😊
 
 export function SettingsScreen({ version, today, mode, onChanged, onReset, onCall }: { version: number; today: string; mode: Mode | null; onChanged: () => void; onReset: () => void; onCall: () => void }) {
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [tools, setTools] = useState(false); // 시연·개발 도구는 접어 둔다
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [forecast, setForecast] = useState<Forecast | null>(null);
   const [date, setDate] = useState(today);
@@ -17,11 +16,9 @@ export function SettingsScreen({ version, today, mode, onChanged, onReset, onCal
   const [sure, setSure] = useState(false);
   const saving = useRef<Promise<unknown>>(Promise.resolve());
   const pending = useRef(0);
-  const [ai, setAi] = useState<AiStatus | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [synced, setSynced] = useState<string | null>(null);
   const real = mode?.mode === 'REAL';
-  useEffect(() => { if (real) Api.aiStatus().then(setAi, () => setAi(null)); }, [real, version]);
 
   useEffect(() => {
     Promise.all([Api.profile(), Api.catalog(), Api.current()]).then(([p, c, cur]) => { if (pending.current === 0) { setProfile(p); } setCatalog(c); setForecast(cur.forecast); setError(null); }, (e: Error) => setError(e.message));
@@ -74,27 +71,6 @@ export function SettingsScreen({ version, today, mode, onChanged, onReset, onCal
           {synced ? <Sub>{synced}</Sub> : null}
         </Card>
       ) : null}
-      {tools && real && ai ? (
-        <Card>
-          <H>AI 상태</H>
-          <T>{ai.provider === 'CLAUDE' ? `Claude 사용 중${ai.model ? ` (${ai.model})` : ''}` : ai.provider === 'MOCK' ? '가짜 응답 (AI로 보내지 않아요)' : '꺼짐 (AI 서버가 꺼져 있거나 API 키가 없어요. 대사는 정해진 문장으로 나와요)'}</T>
-          {ai.provider === 'OFF' ? null : <><Sub>서버를 켠 뒤 호출 {ai.calls} / {ai.callLimit}번</Sub>
-          <Sub>{ai.spentUsd === null ? '누적 비용을 확인하지 못해 AI를 부르지 않아요.' : `누적 약 $${ai.spentUsd.toFixed(2)} / 한도 $${ai.budgetUsd}`}</Sub></>}
-        </Card>
-      ) : null}
-      <Btn title={tools ? '시연·개발 도구 닫기' : '시연·개발 도구 열기'} tone="soft" onPress={() => setTools(!tools)} />
-      {tools && mode?.mode === 'DEMO' ? <Card>
-        <H>시연 도구</H>
-        <Sub>오늘 날짜를 옮기면 예시 학교 정보와 강의계획서 일정을 그날 기준으로 다시 만들어요. 건너뛴 기간의 과제는 끝낸 것으로 표시하고, 직접 입력한 일정은 그대로 둬요.</Sub>
-        <Row style={{ flexWrap: 'wrap' }}>
-          <Btn title="개강일로" tone="soft" onPress={() => jump(first)} />
-          {forecast ? <Btn title={`폭풍 주간 2주 전으로 (${shortDate(addDays(first, (forecast.peakWeek - 3) * 7)).split(' (')[0]})`} tone="soft" onPress={() => jump(addDays(first, (forecast.peakWeek - 3) * 7))} /> : null}
-        </Row>
-        <Row style={{ alignItems: 'flex-end' }}><Field label="오늘 날짜" value={date} onChangeText={setDate} style={{ flex: 1 }} /><Btn title="옮기기" tone="soft" onPress={() => jump(date)} /></Row>
-        <Btn title={sure ? '한 번 더 누르면 모두 지워져요' : '처음 상태로 되돌리기'} tone="danger" onPress={() => { if (!sure) return setSure(true); setSure(false); void run(async () => { await Api.reset(); onReset(); }); }} />
-        <Sub>직접 입력한 일정, 확정한 시간표, 조건, 가져온 데이터까지 모두 지우고 예시 데이터로 시작해요.</Sub>
-      </Card> : null}
-      {tools ? <Sub style={{ textAlign: 'center' }}>연결된 서버 {API_URL}</Sub> : null}
     </View>
   );
 }
@@ -112,7 +88,6 @@ function AccountCard() {
       <H>학교 계정</H>
       {me ? <T>{[me.name, me.department, me.year ? `${me.year}학년` : null, me.status].filter(Boolean).join(' · ')}</T> : null}
       {me?.classicReading ? <Sub>고전독서 인증: {me.classicReading}</Sub> : null}
-      <Sub>비밀번호를 저장하지 않아서 과제·강의·대출 도서는 로그인할 때만 새로 가져와요. 새로 가져오려면 다시 로그인해 주세요.</Sub>
       <Btn title="로그아웃" tone="soft" onPress={() => void logout()} />
     </Card>
   );
