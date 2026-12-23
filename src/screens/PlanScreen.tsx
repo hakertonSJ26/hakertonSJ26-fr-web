@@ -186,7 +186,6 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }
               {(unknown && grad.groups.length) || grad.must.length ? null : <View style={s.course}><Text style={s.courseText}>{grad.groups.length ? '꼭 들을 과목이 없어요' : '아직 가져온 졸업요건이 없어요'}</Text></View>}
             </Row>
             {!unknown && grad.notOpen?.length ? <Text style={s.mustLabel}>{notOpenText(catalog)}: {grad.notOpen.join(', ')}</Text> : null}
-            {catalog.semester.basis ? <Text style={s.mustLabel}>{catalog.semester.basis} 시간표로 예상했어요</Text> : null}
           </Pressable>
           <ConditionToggles known={known} profile={profile} onChange={update} />
           <More title={`조건 더 보기 · ${profile.targetCredits}학점, 연강 ${profile.maxConsecutive}개까지`} open={more} onPress={() => setMore(!more)} />
@@ -262,7 +261,7 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }
 
 /** 방학에는 다음 학기를 계획한다. */
 const termName = (c: Catalog) => `${toDate(new Date()) < c.semester.firstMonday ? '다음' : '이번'} 학기(${c.semester.name})`;
-const notOpenText = (c: Catalog) => (c.semester.basis ? `남은 필수 중 ${c.semester.basis}에 안 열린 과목` : '남은 필수 중 안 열리는 과목');
+const notOpenText = (_c: Catalog) => '남은 필수 중 안 열리는 과목';
 
 function Requirements({ catalog, grad, profile, unknown, canUpload, onToggle, onNext, onUpload }: { catalog: Catalog; grad: Graduation; profile: Profile; unknown: string | null; canUpload: boolean; onToggle: (id: string) => void; onNext: () => void; onUpload: () => void }) {
   const [editing, setEditing] = useState(false);
