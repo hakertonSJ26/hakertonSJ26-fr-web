@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <title>%WEB_TITLE%</title>
+    <style id="expo-reset">
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        overflow: hidden;
+      }
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+    <!-- 넓은 화면(데스크톱)에서는 앱을 아이폰 16 크기(393×852) 프레임에 가둔다. 휴대폰 브라우저는 그대로 꽉 찬다. -->
+    <style id="phone-frame">
+      @media (min-width: 501px) {
+        html {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          overflow: hidden;
+          background: radial-gradient(ellipse at 50% 30%, #2a2452 0%, #0d0b18 70%);
+        }
+        body {
+          flex: none;
+          width: 393px;
+          height: min(852px, 100vh);
+          height: min(852px, 100dvh);
+          margin: 0;
+          position: relative;
+          border-radius: 44px;
+          box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 24px 80px rgba(0, 0, 0, 0.6);
+          background: #0d0b18;
+          /* transform 이 있으면 body 가 position: fixed 의 기준이 된다. Modal(body에 붙는 portal)도 프레임 안에 그려진다. */
+          transform: translateZ(0);
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <noscript> You need to enable JavaScript to run this app. </noscript>
+    <div id="root"></div>
+  </body>
+</html>
