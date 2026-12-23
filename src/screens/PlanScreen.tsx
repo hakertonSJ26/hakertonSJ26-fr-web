@@ -150,10 +150,10 @@ export function PlanScreen({ version, mode, onChanged, onConfirmed, onSettings, 
         <View style={{ gap: 16 }}>
           <Text style={s.lead}>이 조건으로{'\n'}찾아볼게요</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="졸업요건과 꼭 들을 과목 보기" onPress={() => setPanel('요건')} style={s.must}>
-            <Text style={s.mustLabel}>{grad.groups.length ? '이번 학기에 꼭 들을 과목' : '졸업요건을 올리면 꼭 들을 과목을 알려 드려요'}</Text>
+            <Text style={s.mustLabel}>{grad.groups.length ? '이번 학기에 꼭 들을 과목' : '졸업요건'}</Text>
             <Row style={{ flexWrap: 'wrap' }}>
               {grad.must.map((m) => <View key={m.courseId} style={s.course}><Text style={s.courseText}>{m.name}</Text></View>)}
-              {grad.must.length ? null : <View style={s.course}><Text style={s.courseText}>{grad.groups.length ? '꼭 들을 과목이 없어요' : '졸업요건 올리기'}</Text></View>}
+              {grad.must.length ? null : <View style={s.course}><Text style={s.courseText}>{grad.groups.length ? '꼭 들을 과목이 없어요' : '아직 가져온 졸업요건이 없어요'}</Text></View>}
             </Row>
           </Pressable>
           <ConditionToggles known={known} profile={profile} onChange={update} />
@@ -233,7 +233,6 @@ function Requirements({ catalog, grad, profile, onToggle, onNext, onUpload }: { 
   const [more, setMore] = useState(false);
   const uploads = (
     <Row>
-      <Btn title="졸업요건" tone={grad.groups.length ? 'soft' : 'main'} style={{ flex: 1 }} onPress={() => onUpload('requirements')} />
       <Btn title="이수 내역" tone="soft" style={{ flex: 1 }} onPress={() => onUpload('transcript')} />
       <Btn title="강의계획서" tone="soft" style={{ flex: 1 }} onPress={() => onUpload('syllabus')} />
     </Row>
@@ -242,8 +241,8 @@ function Requirements({ catalog, grad, profile, onToggle, onNext, onUpload }: { 
     return (
       <>
         <Card>
-          <H>졸업요건을 알려 주세요</H>
-          <T>학과의 졸업요건 문서를 올리면 남은 학점과 이번 학기에 꼭 들어야 할 과목을 알려 드려요.</T>
+          <H>아직 졸업요건이 없어요</H>
+          <T>학교에서 학과와 입학년도에 맞는 졸업요건을 찾지 못했어요. 없어도 시간표는 만들 수 있어요.</T>
           {uploads}
         </Card>
         <Btn title="요건 없이 조건 고르기" tone="soft" onPress={onNext} />

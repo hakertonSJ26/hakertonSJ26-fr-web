@@ -2,17 +2,17 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { Api, ApiError, type AiStatus, type Catalog, type RequirementsDraft, type SyllabusDraft, type SyllabusStatus, type SyllabusStatuses, type TranscriptDraft, type UploadFile } from '../api';
+import { Api, ApiError, type AiStatus, type Catalog, type SyllabusDraft, type SyllabusStatus, type SyllabusStatuses, type TranscriptDraft, type UploadFile } from '../api';
 import { C } from '../theme';
 import { Btn, ErrorBox, Field, H, Loading, Row, Sheet, Sub, T } from '../ui';
-import { RequirementsReview, TranscriptReview } from './DraftReview';
+import { TranscriptReview } from './DraftReview';
 import { SCHOOL_HAS, SchoolTag, SyllabusItems } from './SyllabusItems';
 import { findSection } from './TimetableGrid';
 
-export type UploadKind = 'requirements' | 'transcript' | 'syllabus';
-type Draft = ({ kind: 'syllabus' } & SyllabusDraft) | ({ kind: 'requirements' } & RequirementsDraft) | ({ kind: 'transcript' } & TranscriptDraft);
+export type UploadKind = 'transcript' | 'syllabus';
+type Draft = ({ kind: 'syllabus' } & SyllabusDraft) | ({ kind: 'transcript' } & TranscriptDraft);
 
-const TITLE: Record<UploadKind, string> = { requirements: '졸업요건 올리기', transcript: '이수 내역 올리기', syllabus: '강의계획서 올리기' };
+const TITLE: Record<UploadKind, string> = { transcript: '이수 내역 올리기', syllabus: '강의계획서 올리기' };
 const MAX_FILES = 5;
 const MAX_BYTES = 10 * 1024 * 1024;
 const TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
@@ -79,7 +79,6 @@ export function UploadSheet({ kind, sectionId, catalog, currentIds, demo, school
     const input = { files, text };
     try {
       const next: Draft = kind === 'syllabus' ? { kind, ...(await Api.extractSyllabus(section!, input, control.signal)) }
-        : kind === 'requirements' ? { kind, ...(await Api.extractRequirements(input, control.signal)) }
         : { kind, ...(await Api.extractTranscript(input, control.signal)) };
       if (!control.signal.aborted) setDraft(next);
     } catch (e) { if (!control.signal.aborted) setError((e as Error).message); }
@@ -112,15 +111,11 @@ export function UploadSheet({ kind, sectionId, catalog, currentIds, demo, school
     setError(null);
     try {
       if (draft.kind === 'syllabus') await Api.saveSyllabus(section!, draft.items);
-      else if (draft.kind === 'transcript') await Api.saveTranscript(draft.courses.map(({ courseId, name, credits, category }) => ({ courseId, name, credits, category })));
-      else {
-        await Api.saveRequirements(draft.requirements);
-        await Api.saveCourseRules(draft.courseRules);
-      }
+      else await Api.saveTranscript(draft.courses.map(({ courseId, name, credits, category }) => ({ courseId, name, credits, category })));
       onSaved();
     } catch (e) { setError((e as Error).message); setSaving(false); }
   };
-  const empty = draft?.kind === 'syllabus' ? !draft.items.length : draft?.kind === 'transcript' ? !draft.courses.length : draft?.kind === 'requirements' ? !draft.requirements.groups.length : false;
+  const empty = draft?.kind === 'syllabus' ? !draft.items.length : draft?.kind === 'transcript' ? !draft.courses.length : false;
 
   return (
     <Sheet title={TITLE[kind]} onClose={onClose}>
@@ -174,7 +169,6 @@ export function UploadSheet({ kind, sectionId, catalog, currentIds, demo, school
           <Sub>확인하고 저장해 주세요.</Sub>
           {draft.warnings.map((w, i) => <Notice key={i}>{w}</Notice>)}
           {draft.kind === 'syllabus' ? <SyllabusItems items={draft.items} weeks={catalog.semester.weeks} removable onChange={(items) => setDraft({ ...draft, items })} /> : null}
-          {draft.kind === 'requirements' ? <RequirementsReview catalog={catalog} draft={draft} onChange={(patch) => setDraft({ ...draft, ...patch })} /> : null}
           {draft.kind === 'transcript' ? <TranscriptReview courses={draft.courses} onChange={(courses) => setDraft({ ...draft, courses })} /> : null}
           {empty ? <Sub>저장할 내용이 없어요. 다른 파일로 다시 읽어 주세요.</Sub> : null}
         </>
