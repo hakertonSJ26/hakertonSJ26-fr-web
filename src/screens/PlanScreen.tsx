@@ -1,7 +1,7 @@
 import Slider from '@react-native-community/slider';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Api, type Catalog, type Forecast, type Future, type GenerateResult, type Graduation, type Mode, type Profile, type Semester, type SwapResult, type SyllabusStatuses, type Weights } from '../api';
+import { Api, type Catalog, type Forecast, type Future, type GenerateResult, type Graduation, type Mode, type Profile, type ReadStates, type Semester, type SwapResult, type SyllabusStatuses, type Weights } from '../api';
 import { CommitteeLog, useCommittee } from '../components/Committee';
 import { Constellation } from '../components/Constellation';
 import { GalaxyBattle, PlanetIntro } from '../components/Galaxy';
@@ -9,7 +9,6 @@ import { LoadChart } from '../components/LoadChart';
 import { BigBtn, ConditionToggles, More, Opinions, PlanTabs, Steps, headline, planLabel, type Known, type PlanStep } from '../components/PlanParts';
 import { SectionSheet } from '../components/SectionSheet';
 import { SemesterSim } from '../components/SemesterSim';
-import { SchoolTag } from '../components/SyllabusItems';
 import { TimetableGrid, courseColors, findSection } from '../components/TimetableGrid';
 import { UploadSheet, type UploadKind } from '../components/UploadSheet';
 import { C, DAYS, KIND_NAME, PANEL, ROLES, isTime, toDate } from '../theme';
@@ -41,6 +40,7 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }
   const saving = useRef<Promise<unknown>>(Promise.resolve());
   const [upload, setUpload] = useState<{ kind: UploadKind; sectionId?: string } | null>(null);
   const [school, setSchool] = useState<SyllabusStatuses>({});
+  const [reading, setReading] = useState<ReadStates>({}); // 시간표에 넣은 분반의 강의계획서를 서버가 읽는 상태
   const [stale, setStale] = useState(false); // 토론 뒤에 우선순위를 바꿨다
   const [intro, setIntro] = useState(false); // 2단계 시작: 행성 충돌 실행을 기다린다
   const [galaxy, setGalaxy] = useState(false); // 은하 시간표 대결 화면
@@ -113,6 +113,28 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }
     return () => { live = false; };
   }, [idsKey, step, catalog]);
 
+  // 시간표에 넣은 분반의 강의계획서를 서버가 읽게 하고, 새로 읽은 것이 생기면 화면을 다시 불러온다.
+  const latest = useRef(catalog);
+  latest.current = catalog;
+  const ready = !!catalog;
+  useEffect(() => {
+    if (!idsKey || !ready || !mode || demo || committee.running) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const told = new Set<string>();
+    const ask = () => Api.readSyllabi(idsKey.split(',')).then(({ items }) => {
+      if (!live) return;
+      setReading(items);
+      const fresh = Object.keys(items).filter((id) => items[id] === 'DONE' && !told.has(id) && latest.current && !findSection(latest.current, id)?.section.items.length);
+      fresh.forEach((id) => told.add(id));
+      if (fresh.length) onChanged();
+      if (Object.values(items).includes('READING')) timer = setTimeout(ask, 4000);
+    }, () => undefined); // 옛 서버이거나 잠깐 끊겼으면 지금 있는 것만 보여 준다
+    void ask();
+    return () => { live = false; clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idsKey, ready, !mode, demo, committee.running]);
+
   // 한 과목은 한 분반만 고정할 수 있으므로, 같은 과목의 다른 고정은 함께 푼다.
   const pinsWithout = (sectionId: string) => {
     const course = catalog && findSection(catalog, sectionId)?.course;
@@ -137,7 +159,7 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }
   const plans = result?.plans ?? [];
   // 들은 과목을 모르면 필수 과목이 모두 '꼭 들을 과목'으로 나온다. 1학년은 다 가져온 뒤에도 비어 있을 수 있다.
   const unknown = !profile.completedCourses.length && !profile.otherCredits && (collecting || profile.year >= 2);
-  const unknownText = collecting ? '들은 과목을 확인하는 중이에요' : '이수 내역을 올리면 알려 드려요';
+  const unknownText = collecting ? '들은 과목을 확인하는 중이에요' : '들은 과목을 가져오지 못했어요';
   const term = termName(catalog);
   const chosen = plans.findIndex((p) => same(ids, p.sections.map((x) => x.sectionId)));
   // 1단계는 조건을 저장하고 2단계 시작 화면으로 간다. 대결은 "행성 충돌 실행"으로 시작한다.
@@ -175,7 +197,7 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }
       {step === '시간표' && (intro || (!result && !committee.running && !committee.shown.length && !committee.error)) ? <PlanetIntro disabled={committee.running} onStart={() => debate()} /> : null}
       {step === '시간표' && !(intro || (!result && !committee.running && !committee.shown.length && !committee.error)) ? (
         <View style={{ gap: 12 }}>
-          <Text style={[s.lead, { paddingHorizontal: 15 }]}>{committee.running ? '세 AI가 시간표를 짜고 있어요' : ids.length ? headline(catalog, ids) : '아직 만든 시간표가 없어요'}</Text>
+          <Text style={[s.lead, { paddingHorizontal: 15 }]}>{committee.running ? '세 행성이 시간표를 짜고 있어요' : ids.length ? headline(catalog, ids) : '아직 만든 시간표가 없어요'}</Text>
           {!committee.running && plans.length ? <PlanTabs labels={plans.map((_, i) => planLabel(catalog, plans, i))} on={chosen} onPick={(i) => setIds(plans[i].sections.map((x) => x.sectionId))} /> : null}
           {gridIds.length ? <View style={s.grid}><TimetableGrid catalog={catalog} ids={gridIds} pinned={pinned} busy={profile.busyBlocks} free={!committee.running} onPress={committee.running ? undefined : setOpen} /></View> : null}
           {committee.running || committee.error || (committee.shown.length && !result) ? <Card><CommitteeLog {...committee} onSkip={committee.skip} /></Card> : null}
@@ -218,12 +240,12 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }
         </View>
       ) : null}
       {step === '바쁜 주' ? (
-        <ForecastView catalog={catalog} school={school} ids={ids} result={result} confirmed={same(ids, confirmed)} onIds={setIds} onOpen={setOpen}
+        <ForecastView catalog={catalog} school={school} reading={reading} ids={ids} result={result} confirmed={same(ids, confirmed)} onIds={setIds} onOpen={setOpen}
           onConfirm={async () => { await Api.confirm(ids); setConfirmed(ids); setStep('조건'); onChanged(); onConfirmed(); }}
           onUpload={(sectionId) => setUpload({ kind: 'syllabus', sectionId })} />
       ) : null}
       {open ? (
-        <SectionSheet key={open} catalog={catalog} sectionId={open} school={school} pinned={pinned.includes(open)} onClose={() => setOpen(null)}
+        <SectionSheet key={open} catalog={catalog} sectionId={open} school={school} reading={reading[open]} pinned={pinned.includes(open)} onClose={() => setOpen(null)}
           onPin={() => { setPinned(pinned.includes(open) ? pinsWithout(open) : [...pinsWithout(open), open]); setOpen(null); }}
           onExclude={() => { const f = findSection(catalog, open); if (f) setExcluded([...excluded, f.course.id]); setPinned(pinsWithout(open)); setIds(ids.filter((x) => x !== open)); setOpen(null); }}
           onReplace={(to) => { setIds(ids.map((x) => (x === open ? to : x))); setPinned([...pinsWithout(open), to]); setOpen(null); }}
@@ -231,9 +253,9 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }
           onUpload={() => { const sectionId = open; setOpen(null); setTimeout(() => setUpload({ kind: 'syllabus', sectionId }), 400); }}
           onSyllabusSaved={() => { setOpen(null); onChanged(); }} />
       ) : null}
-      {panel ? <Page title="졸업요건" onBack={() => setPanel(null)}><Requirements catalog={catalog} grad={grad} profile={profile} unknown={unknown ? unknownText : null} onToggle={(id) => update({ completedCourses: toggle(profile.completedCourses, id) }, true)} onNext={() => setPanel(null)} onUpload={openUpload} /></Page> : null}
+      {panel ? <Page title="졸업요건" onBack={() => setPanel(null)}><Requirements catalog={catalog} grad={grad} profile={profile} unknown={unknown ? unknownText : null} canUpload={unknown && !collecting} onToggle={(id) => update({ completedCourses: toggle(profile.completedCourses, id) }, true)} onNext={() => setPanel(null)} onUpload={() => openUpload('transcript')} /></Page> : null}
       {galaxy ? <GalaxyBattle catalog={catalog} {...committee} result={result} demo={demo} onSkip={committee.skip} onClose={() => setGalaxy(false)} onRetry={() => debate()} onNext={() => { setGalaxy(false); setStep('바쁜 주'); }} /> : null}
-      {upload ? <UploadSheet {...upload} catalog={catalog} currentIds={ids} demo={demo} school={school} onSchoolStatus={(id, status) => setSchool((x) => ({ ...x, [id]: status }))} onClose={() => setUpload(null)} onSaved={() => { setUpload(null); onChanged(); }} /> : null}
+      {upload ? <UploadSheet {...upload} catalog={catalog} demo={demo} school={school} onSchoolStatus={(id, status) => setSchool((x) => ({ ...x, [id]: status }))} onClose={() => setUpload(null)} onSaved={() => { setUpload(null); onChanged(); }} /> : null}
     </View>
   );
 }
@@ -242,15 +264,11 @@ export function PlanScreen({ version, mode, collecting, onChanged, onConfirmed }
 const termName = (c: Catalog) => `${toDate(new Date()) < c.semester.firstMonday ? '다음' : '이번'} 학기(${c.semester.name})`;
 const notOpenText = (c: Catalog) => (c.semester.basis ? `남은 필수 중 ${c.semester.basis}에 안 열린 과목` : '남은 필수 중 안 열리는 과목');
 
-function Requirements({ catalog, grad, profile, unknown, onToggle, onNext, onUpload }: { catalog: Catalog; grad: Graduation; profile: Profile; unknown: string | null; onToggle: (id: string) => void; onNext: () => void; onUpload: (kind: UploadKind) => void }) {
+function Requirements({ catalog, grad, profile, unknown, canUpload, onToggle, onNext, onUpload }: { catalog: Catalog; grad: Graduation; profile: Profile; unknown: string | null; canUpload: boolean; onToggle: (id: string) => void; onNext: () => void; onUpload: () => void }) {
   const [editing, setEditing] = useState(false);
   const [more, setMore] = useState(false);
-  const uploads = (
-    <Row>
-      <Btn title="이수 내역" tone="soft" style={{ flex: 1 }} onPress={() => onUpload('transcript')} />
-      <Btn title="강의계획서" tone="soft" style={{ flex: 1 }} onPress={() => onUpload('syllabus')} />
-    </Row>
-  );
+  // 이수 내역은 로그인할 때 학교에서 가져온다. 가져오지 못했을 때만 직접 올리게 한다.
+  const uploads = canUpload ? <Btn title="이수 내역 올리기" tone="soft" onPress={onUpload} /> : null;
   if (!grad.groups.length) {
     return (
       <>
@@ -277,7 +295,7 @@ function Requirements({ catalog, grad, profile, unknown, onToggle, onNext, onUpl
       <>
         <Card>
           <H>{unknown}</H>
-          <T>들은 과목을 알아야 남은 학점과 꼭 들을 과목을 보여 드릴 수 있어요.</T>
+          <T>{canUpload ? '로그아웃했다가 다시 로그인하면 학교에서 다시 가져와요. 그래도 안 되면 이수 내역을 올려 주세요.' : '들은 과목을 알아야 남은 학점과 꼭 들을 과목을 보여 드릴 수 있어요.'}</T>
           {finder}
           {uploads}
         </Card>
@@ -328,10 +346,6 @@ function Requirements({ catalog, grad, profile, unknown, onToggle, onNext, onUpl
         </Card>
       ) : null}
       <Btn title="조건 고르러 가기" onPress={onNext} />
-      <Card>
-        <Sub style={{ fontWeight: '700' }}>문서 올리기</Sub>
-        {uploads}
-      </Card>
     </>
   );
 }
@@ -439,8 +453,8 @@ const ro = (w: string) => { const c = w.charCodeAt(w.length - 1) - 0xac00; const
 type Offer = { title: string; done: string; ids: string[]; before: number; after: number };
 
 /** 16주 별자리. 가장 바쁜 주를 보여 주고, 분반을 바꾸면 붉은 별이 작아진다. */
-function ForecastView({ catalog, school, ids, result, confirmed, onIds, onOpen, onConfirm, onUpload }: {
-  catalog: Catalog; school: SyllabusStatuses; ids: string[]; result: GenerateResult | null; confirmed: boolean; onIds: (ids: string[]) => void; onOpen: (id: string) => void; onConfirm: () => Promise<void>; onUpload: (sectionId: string) => void;
+function ForecastView({ catalog, school, reading, ids, result, confirmed, onIds, onOpen, onConfirm, onUpload }: {
+  catalog: Catalog; school: SyllabusStatuses; reading: ReadStates; ids: string[]; result: GenerateResult | null; confirmed: boolean; onIds: (ids: string[]) => void; onOpen: (id: string) => void; onConfirm: () => Promise<void>; onUpload: (sectionId: string) => void;
 }) {
   const [data, setData] = useState<Semester | null>(null);
   const [swaps, setSwaps] = useState<{ key: string; data: SwapResult } | null>(null);
@@ -468,6 +482,7 @@ function ForecastView({ catalog, school, ids, result, confirmed, onIds, onOpen, 
   const colors = courseColors(catalog, ids);
   const f = data?.forecast;
   const missing = ids.map((id) => findSection(catalog, id)).filter((x) => x !== null).filter((x) => !x.section.items.length);
+  const waiting = missing.filter((x) => reading[x.section.id] === 'READING').length;
   const picked = f?.weeks.find((w) => w.week === week);
   const others = (result?.plans ?? []).map((p, i) => ({ p, i })).filter(({ p }) => !same(ids, p.sections.map((x) => x.sectionId)));
   const other = others.find((x) => x.i === compare);
@@ -492,7 +507,7 @@ function ForecastView({ catalog, school, ids, result, confirmed, onIds, onOpen, 
   return (
     <View>
       <Text accessibilityRole="header" style={s.peak}>{!f ? '16주를 내다보고 있어요' : !f.peakHours ? '아직 잡힌 공부량이 없어요' : calmer ? '붉은 별이 작아졌어요' : `${f.peakWeek}주차가 가장 바빠요`}</Text>
-      <Text style={s.peakSub}>{missing.length ? `강의계획서가 없는 ${missing.length}과목은 빠졌어요` : '크고 붉을수록 바쁜 주예요'}</Text>
+      <Text style={s.peakSub}>{waiting ? `강의계획서 ${waiting}개를 읽고 있어요. 다 읽으면 별이 바뀌어요` : missing.length ? `강의계획서가 없는 ${missing.length}과목은 빠졌어요` : '별이 크고 붉을수록 바쁜 주예요'}</Text>
       <ErrorBox message={error} />
       {f ? <View style={{ marginHorizontal: -28, marginTop: 22 }}><Constellation forecast={f} scale={Math.max(f.peakHours, undo?.offer.before ?? 0)} selected={week} onSelect={setWeek} /></View> : !error ? <Loading label="16주를 내다보는 중" /> : null}
       {picked ? (
@@ -512,7 +527,7 @@ function ForecastView({ catalog, school, ids, result, confirmed, onIds, onOpen, 
           {missing.length ? (
             <Card>
               <H>강의계획서가 없는 과목</H>
-              {missing.map(({ course, section }) => <Row key={section.id} style={{ justifyContent: 'space-between' }}><T style={{ flex: 1 }}>{course.name} {section.no}분반</T>{school[section.id] === 'FETCHED' ? <SchoolTag /> : null}<Btn title="올리기" tone="soft" onPress={() => onUpload(section.id)} /></Row>)}
+              {missing.map(({ course, section }) => <Row key={section.id} style={{ justifyContent: 'space-between' }}><T style={{ flex: 1 }}>{course.name} {section.no}분반</T>{reading[section.id] === 'READING' ? <Tag title="읽는 중" bg={C.callSoft} fg={C.call} /> : <Btn title="올리기" tone="soft" onPress={() => onUpload(section.id)} />}</Row>)}
             </Card>
           ) : null}
           {offers.length > (undo ? 0 : 1) ? (

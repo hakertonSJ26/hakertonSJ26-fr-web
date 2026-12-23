@@ -19,9 +19,9 @@ export const PANEL = { backgroundColor: 'rgba(13,11,24,0.22)', borderRadius: 29,
 export const COURSE_COLORS = ['#FFF0BE', '#C49FFF', '#FF9FCE', '#A9D8FF', '#B5EBCF', '#FFC9A3', '#E3DAFF', '#F2E27A'];
 
 export const ROLES: Record<Role, { name: string; face: string; color: string; soft: string }> = {
-  GRAD: { name: '졸업 AI', face: '🎓', color: '#FFE29B', soft: 'rgba(255,226,155,0.14)' },
-  LIFE: { name: '워라밸 AI', face: '😴', color: '#A6EBCB', soft: 'rgba(166,235,203,0.14)' },
-  GRADE: { name: '학점 AI', face: '📈', color: '#FFB5D9', soft: 'rgba(255,159,206,0.16)' },
+  GRAD: { name: '졸업 행성', face: '🎓', color: '#FFE29B', soft: 'rgba(255,226,155,0.14)' },
+  LIFE: { name: '워라밸 행성', face: '😴', color: '#A6EBCB', soft: 'rgba(166,235,203,0.14)' },
+  GRADE: { name: '학점 행성', face: '📈', color: '#FF9FCE', soft: 'rgba(255,159,206,0.16)' },
   HOST: { name: '일정이', face: '📞', color: '#FFFBF1', soft: 'rgba(255,255,255,0.1)' },
   DEFENSE: { name: '변호인 AI', face: '🧑‍⚖️', color: '#A6EBCB', soft: 'rgba(166,235,203,0.14)' },
   PROSECUTOR: { name: '검사 AI', face: '🔥', color: '#FFB9CC', soft: 'rgba(255,90,130,0.2)' },

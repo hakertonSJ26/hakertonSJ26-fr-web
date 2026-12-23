@@ -4,6 +4,7 @@ import type { Catalog, Forecast, Graduation, Plan, Profile } from '../api';
 import { C, DAYS, PANEL, ROLES } from '../theme';
 import { Text } from '../text';
 import { Toggle } from '../ui';
+import { Planet } from './Planet';
 import { findSection } from './TimetableGrid';
 
 export type PlanStep = '조건' | '시간표' | '바쁜 주';
@@ -107,7 +108,7 @@ export function PlanTabs({ labels, on, onPick }: { labels: string[]; on: number;
   );
 }
 
-/** 세 AI의 한 줄 의견. 문장은 모두 지금 시간표에서 계산한 사실이다. */
+/** 세 행성의 한 줄 의견. 문장은 모두 지금 시간표에서 계산한 사실이다. */
 export function Opinions({ catalog, ids, grad, forecast }: { catalog: Catalog; ids: string[]; grad: Graduation; forecast: Forecast | null }) {
   const f = facts(catalog, ids);
   const missing = grad.must.filter((m) => !f.found.some((x) => x.course.id === m.courseId));
@@ -122,10 +123,7 @@ export function Opinions({ catalog, ids, grad, forecast }: { catalog: Catalog; i
     <View style={{ gap: 10, paddingHorizontal: 6 }}>
       {lines.map(({ role, text }) => (
         <View key={role.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 11 }}>
-          <View style={{ width: 38, height: 38 }}>
-            <Image source={require('../../assets/icons/star.png')} tintColor={role.color} style={s.face} />
-            <Image source={require('../../assets/icons/star-face.png')} style={s.face} />
-          </View>
+          <View style={{ width: 46, alignItems: 'center' }}><Planet color={role.color} size={role === ROLES.GRADE ? 30 : 36} ring={role === ROLES.GRADE} /></View>
           <View style={{ flex: 1, gap: 2 }}><Text style={[s.role, { color: role.color }]}>{role.name}</Text><Text style={s.say}>{text}</Text></View>
         </View>
       ))}
@@ -150,7 +148,6 @@ const s = StyleSheet.create({
   tab: { flex: 1, minHeight: 52, ...PANEL, borderRadius: 20, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, gap: 2 },
   tabNo: { color: C.sub, fontSize: 13, lineHeight: 16, fontWeight: '800' },
   tabText: { color: C.sub, fontSize: 13, lineHeight: 16, fontWeight: '600' },
-  face: { position: 'absolute', width: 38, height: 38 },
   role: { fontSize: 12, lineHeight: 15, fontWeight: '700' },
   say: { color: C.ink, fontSize: 15, lineHeight: 19, fontWeight: '700' },
 });

@@ -6,7 +6,7 @@ import { Api, ApiError, type AiStatus, type Catalog, type SyllabusDraft, type Sy
 import { C } from '../theme';
 import { Btn, ErrorBox, Field, H, Loading, Row, Sheet, Sub, T } from '../ui';
 import { TranscriptReview } from './DraftReview';
-import { SCHOOL_HAS, SchoolTag, SyllabusItems } from './SyllabusItems';
+import { SchoolTag, SyllabusItems } from './SyllabusItems';
 import { findSection } from './TimetableGrid';
 
 export type UploadKind = 'transcript' | 'syllabus';
@@ -18,11 +18,10 @@ const MAX_BYTES = 10 * 1024 * 1024;
 const TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
 
 /** 문서를 올리면 AI가 읽고, 확인하고 고친 뒤에 저장한다. 저장하기 전에는 아무것도 바뀌지 않는다. */
-export function UploadSheet({ kind, sectionId, catalog, currentIds, demo, school, onSchoolStatus, onClose, onSaved }: {
-  kind: UploadKind; sectionId?: string; catalog: Catalog; currentIds: string[]; demo: boolean; school: SyllabusStatuses;
+export function UploadSheet({ kind, sectionId, catalog, demo, school, onSchoolStatus, onClose, onSaved }: {
+  kind: UploadKind; sectionId?: string; catalog: Catalog; demo: boolean; school: SyllabusStatuses;
   onSchoolStatus: (sectionId: string, status: SyllabusStatus) => void; onClose: () => void; onSaved: () => void;
 }) {
-  const [section, setSection] = useState(sectionId ?? null);
   const [files, setFiles] = useState<UploadFile[]>([]);
   const [text, setText] = useState('');
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -42,9 +41,9 @@ export function UploadSheet({ kind, sectionId, catalog, currentIds, demo, school
     return () => clearInterval(timer);
   }, [busy]);
 
-  const found = section ? findSection(catalog, section) : null;
+  const found = sectionId ? findSection(catalog, sectionId) : null;
   const local = demo || ai?.provider === 'MOCK';
-  const missing = !!section && school[section] === 'NOT_FOUND';
+  const missing = !!sectionId && school[sectionId] === 'NOT_FOUND';
 
   const add = (picked: UploadFile[]) => {
     const fit = picked.filter((f) => TYPES.includes(f.type) && (f.size ?? 0) <= MAX_BYTES);
@@ -78,14 +77,14 @@ export function UploadSheet({ kind, sectionId, catalog, currentIds, demo, school
     setFromSchool(false);
     const input = { files, text };
     try {
-      const next: Draft = kind === 'syllabus' ? { kind, ...(await Api.extractSyllabus(section!, input, control.signal)) }
+      const next: Draft = kind === 'syllabus' ? { kind, ...(await Api.extractSyllabus(sectionId!, input, control.signal)) }
         : { kind, ...(await Api.extractTranscript(input, control.signal)) };
       if (!control.signal.aborted) setDraft(next);
     } catch (e) { if (!control.signal.aborted) setError((e as Error).message); }
     if (abort.current === control) setReading(null);
   };
   const readSchool = async () => {
-    const id = section!;
+    const id = sectionId!;
     const control = start();
     setFromSchool(true);
     try {
@@ -110,7 +109,7 @@ export function UploadSheet({ kind, sectionId, catalog, currentIds, demo, school
     setSaving(true);
     setError(null);
     try {
-      if (draft.kind === 'syllabus') await Api.saveSyllabus(section!, draft.items);
+      if (draft.kind === 'syllabus') await Api.saveSyllabus(sectionId!, draft.items);
       else await Api.saveTranscript(draft.courses.map(({ courseId, name, credits, category }) => ({ courseId, name, credits, category })));
       onSaved();
     } catch (e) { setError((e as Error).message); setSaving(false); }
@@ -121,7 +120,6 @@ export function UploadSheet({ kind, sectionId, catalog, currentIds, demo, school
     <Sheet title={TITLE[kind]} onClose={onClose}>
       {found ? <T style={{ fontWeight: '700' }}>{found.course.name} {found.section.no}분반 · {found.section.professor}</T> : null}
       {found && school[found.section.id] === 'FETCHED' ? <Row><SchoolTag /></Row> : null}
-      {kind === 'syllabus' && !found ? <SectionPicker catalog={catalog} currentIds={currentIds} school={school} onPick={setSection} /> : null}
 
       {!draft && (kind !== 'syllabus' || found) ? (
         <>
@@ -186,21 +184,3 @@ export function UploadSheet({ kind, sectionId, catalog, currentIds, demo, school
 }
 
 const Notice = ({ children }: { children: React.ReactNode }) => <View style={{ backgroundColor: C.warnSoft, borderRadius: 10, padding: 12 }}><Sub style={{ color: C.warn }}>{children}</Sub></View>;
-
-/** 강의계획서를 올릴 분반. 지금 시간표의 분반을 먼저 보여 주고, 나머지는 이름으로 찾는다. */
-function SectionPicker({ catalog, currentIds, school, onPick }: { catalog: Catalog; currentIds: string[]; school: SyllabusStatuses; onPick: (id: string) => void }) {
-  const [query, setQuery] = useState('');
-  const word = query.trim().toLowerCase();
-  const current = currentIds.map((id) => findSection(catalog, id)).filter((x) => x !== null);
-  const matches = word ? catalog.courses.filter((c) => c.sections.length && c.name.toLowerCase().includes(word)).slice(0, 8).flatMap((course) => course.sections.map((section) => ({ course, section }))) : [];
-  const button = ({ course, section }: (typeof current)[number]) => <Btn key={section.id} tone="soft" title={`${course.name} ${section.no}분반 · ${section.professor}${school[section.id] === 'FETCHED' ? ` · ${SCHOOL_HAS}` : ''}`} onPress={() => onPick(section.id)} />;
-  return (
-    <>
-      <H>어느 분반의 강의계획서인가요?</H>
-      {current.map(button)}
-      <Field label="과목 이름으로 찾기" value={query} onChangeText={setQuery} placeholder="예: 자료구조" />
-      {matches.map(button)}
-      {word && !matches.length ? <Sub>개설 목록에 그런 과목이 없어요.</Sub> : null}
-    </>
-  );
-}

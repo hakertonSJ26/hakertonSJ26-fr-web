@@ -32,7 +32,9 @@ export type Plan = {
   sections: Placed[]; credits: number; score: number; grad: number; life: number; grade: number; forecast: Forecast;
   checks: { name: string; ok: boolean; detail: string }[]; reasons: string[];
 };
-export type GenerateResult = { plans: Plan[]; blockedBy: string[]; searched: number; millis: number };
+/** 과목마다 워라밸·학점이 원한 분반과 실제로 뽑힌 분반. */
+export type Decision = { courseId: string; lifePick: string; gradePick: string; chosen: string };
+export type GenerateResult = { plans: Plan[]; decisions?: Decision[]; blockedBy: string[]; searched: number; millis: number };
 export type Swap = { fromSection: string; toSection: string; label: string; peakWeek: number; peakBefore: number; peakAfter: number };
 export type SwapResult = { single: Swap[]; bestSections: string[]; bestPeak: number; currentPeak: number };
 export type Task = {
@@ -45,9 +47,9 @@ export type TaskInput = { title: string; type: TaskType; kind: Kind | null; cour
 export type Todo = { task: Task; reason: string; estimate: { hours: number; records: number; basis: string }; remainingHours: number; startBy: string; partialMinutes: number };
 export type Verdict = 'POSTPONE' | 'PARTIAL' | 'DO_TODAY';
 export type Line = { role: Role; text: string };
-export type TrialFacts = { verdict: Verdict; minutes: number; remainingHours: number; freeToday: number; freeLater: number };
-export type TrialField = 'freeTodayHours' | 'freeLaterHours' | 'remainingHours';
-/** hours·before 의 단위는 시간(0.5 = 30분). quote 는 내가 쓴 말이고, 직접 골랐으면 null. */
+export type TrialFacts = { verdict: Verdict; minutes: number; remainingHours: number; freeToday: number; freeLater: number; fatigue: boolean };
+export type TrialField = 'freeTodayHours' | 'freeLaterHours' | 'remainingHours' | 'fatigue';
+/** hours·before 의 단위는 시간(0.5 = 30분). fatigue(컨디션 반영)만 0·1 표시값이다. quote 는 내가 쓴 말이고, 직접 골랐으면 null. */
 export type TrialChange = { field: TrialField; label: string; hours: number; before: number; quote: string | null };
 export type TrialProposal = { proposalId: string; changes: TrialChange[] };
 export type TrialMessage = { messageId: string; role: Role | 'USER'; text: string };
@@ -87,6 +89,8 @@ export type SyllabusDraft = { sample: boolean; items: SyllabusItem[]; warnings: 
 /** 학교에서 분반의 강의계획서를 받아 둔 상태. */
 export type SyllabusStatus = 'FETCHED' | 'NOT_FOUND' | 'FAILED' | 'UNSUPPORTED' | 'NONE';
 export type SyllabusStatuses = Record<string, SyllabusStatus>;
+/** 시간표에 넣은 분반의 강의계획서를 서버가 자동으로 읽는 상태. */
+export type ReadStates = Record<string, 'READING' | 'DONE' | 'NOT_FOUND' | 'FAILED'>;
 /** code 는 서버가 준 오류 코드. */
 export class ApiError extends Error {
   constructor(message: string, readonly code?: string) { super(message); }
@@ -193,6 +197,7 @@ export const Api = {
   /** 학교 서버에서 받아 AI가 읽는다. backend 최악 시간(받기 65초 + PDF 전달 40초 + AI 100초)보다 길게 4분 기다린다. */
   extractSchoolSyllabus: (sectionId: string, signal: AbortSignal) =>
     post<SyllabusDraft>('/extract/syllabus/school', JSON.stringify({ sectionId }), signal, 240_000, '읽는 데 너무 오래 걸려요. 잠시 뒤 다시 불러오거나 파일을 올려 주세요.', '학교 강의계획서를 불러오지 못했어요.'),
+  readSyllabi: (sectionIds: string[]) => api<{ items: ReadStates }>('POST', '/syllabi/read', { sectionIds }),
   syllabusStatus: () => api<{ items: SyllabusStatuses }>('GET', '/syllabi/status'),
   extractTranscript: (input: UploadInput, signal: AbortSignal) => upload<TranscriptDraft>('/extract/transcript', input, signal),
   saveTranscript: (courses: TakenCourse[]) => api<Profile>('PUT', '/import/transcript', { courses }),
