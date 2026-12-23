@@ -35,7 +35,7 @@ export function SettingsScreen({ version, today, mode, onChanged, onReset, onCal
     const next = { ...profile, ...patch };
     setProfile(next);
     pending.current++;
-    saving.current = saving.current.then(() => Api.saveProfile(next)).then(() => setError(null), (e: Error) => setError(e.message)).then(() => { if (--pending.current === 0) onChanged(); });
+    saving.current = saving.current.then(() => (patch.completedCourses ? Api.saveProfile(next) : Api.savePreferences(next))).then(() => setError(null), (e: Error) => setError(e.message)).then(() => { if (--pending.current === 0) onChanged(); });
   };
   const jump = (d: string) => { if (!isDate(d)) return setError('날짜는 2027-05-03 처럼 입력해 주세요.'); void run(() => Api.moveToday(d)); };
   const first = catalog.semester.firstMonday;

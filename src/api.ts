@@ -185,7 +185,7 @@ export const Api = {
     if (!safe) throw new Error('안전하지 않은 주소(http)라서 비밀번호를 보내지 않았어요. 서버를 https 로 열어 주세요.');
     return api<{ token: string; student: Student }>('POST', '/auth/login', { studentId, password });
   },
-  collectProgress: () => api<{ ecampus: CollectState; library: CollectState }>('GET', '/auth/progress'),
+  collectProgress: () => api<{ ecampus: CollectState; library: CollectState; courses?: CollectState | null }>('GET', '/auth/progress'),
   logout: () => api<void>('POST', '/auth/logout'),
   sync: () => api<SyncResult>('POST', '/sync'),
   aiStatus: () => api<AiStatus>('GET', '/ai/status'),
@@ -200,6 +200,11 @@ export const Api = {
   catalog: () => api<Catalog>('GET', '/catalog'),
   profile: () => api<Profile>('GET', '/profile'),
   saveProfile: (p: Profile) => api<Profile>('PUT', '/profile', p),
+  /** 이수 과목을 고치지 않은 저장. 화면을 연 뒤에 학교에서 들어온 이수 과목을 옛값으로 지우지 않는다. */
+  savePreferences: async (p: Profile) => {
+    const { completedCourses, otherCredits } = await api<Profile>('GET', '/profile');
+    return api<Profile>('PUT', '/profile', { ...p, completedCourses, otherCredits });
+  },
   graduation: () => api<Graduation>('GET', '/graduation'),
   swaps: (sectionIds: string[]) => api<SwapResult>('POST', '/timetables/swaps', { sectionIds }),
   confirm: (sectionIds: string[]) => api<{ sections: Placed[]; forecast: Forecast }>('POST', '/timetables/confirm', { sectionIds }),
