@@ -1,7 +1,7 @@
 import React from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import type { Catalog, Forecast, Graduation, Plan, Profile } from '../api';
-import { C, DAYS, ROLES } from '../theme';
+import { C, DAYS, PANEL, ROLES } from '../theme';
 import { Text } from '../text';
 import { Toggle } from '../ui';
 import { findSection } from './TimetableGrid';
@@ -9,30 +9,26 @@ import { findSection } from './TimetableGrid';
 export type PlanStep = '조건' | '시간표' | '바쁜 주';
 export const PLAN_STEPS: PlanStep[] = ['조건', '시간표', '바쁜 주'];
 
-/** 1 조건 — 2 시간표 — 3 바쁜 주. 지나온 단계는 체크로 바뀐다. */
+/** 1 조건 — 2 시간표 — 3 바쁜 주. 숫자 원 아래에 이름을 두고, 지금 단계만 금색이다. */
 export function Steps({ now, open, onGo }: { now: PlanStep; open: boolean; onGo: (x: PlanStep) => void }) {
   const at = PLAN_STEPS.indexOf(now);
   return (
     <View style={s.steps}>
+      <View style={s.line} />
       {PLAN_STEPS.map((x, i) => (
-        <React.Fragment key={x}>
-          {i ? <View style={s.line} /> : null}
-          <Pressable accessibilityRole="button" accessibilityLabel={`${i + 1}단계 ${x}`} accessibilityState={{ selected: i === at, disabled: i > 0 && !open }} disabled={i > 0 && !open} hitSlop={10} onPress={() => onGo(x)} style={s.step}>
-            <View style={[s.dot, i === at && { backgroundColor: C.gold }]}>
-              {i < at ? <Image source={require('../../assets/icons/done.png')} style={{ width: 14, height: 14 }} /> : <Text style={[s.dotText, i === at && { color: C.dark }]}>{i + 1}</Text>}
-            </View>
-            <Text style={[s.stepText, i === at && { color: C.gold }]}>{x}</Text>
-          </Pressable>
-        </React.Fragment>
+        <Pressable key={x} accessibilityRole="button" accessibilityLabel={`${i + 1}단계 ${x}`} accessibilityState={{ selected: i === at, disabled: i > 0 && !open }} disabled={i > 0 && !open} hitSlop={10} onPress={() => onGo(x)} style={s.step}>
+          <View style={[s.dot, i === at && { backgroundColor: C.gold }]}><Text style={s.dotText}>{i + 1}</Text></View>
+          <Text style={[s.stepText, i === at && { color: C.gold, fontWeight: '700' }]}>{x}</Text>
+        </Pressable>
       ))}
     </View>
   );
 }
 
-export function BigBtn({ title, tone = 'main', disabled, onPress }: { title: string; tone?: 'main' | 'gold'; disabled?: boolean; onPress: () => void }) {
+export function BigBtn({ title, disabled, onPress }: { title: string; disabled?: boolean; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
-      style={({ pressed }) => [s.big, tone === 'gold' && { backgroundColor: C.gold, minHeight: 56, borderRadius: 28 }, { opacity: disabled ? 0.5 : pressed ? 0.75 : 1 }]}>
+      style={({ pressed }) => [s.big, { opacity: disabled ? 0.5 : pressed ? 0.75 : 1 }]}>
       <Text style={s.bigText}>{title}</Text>
     </Pressable>
   );
@@ -102,7 +98,7 @@ export function PlanTabs({ labels, on, onPick }: { labels: string[]; on: number;
   return (
     <View style={{ flexDirection: 'row', gap: 7 }}>
       {labels.map((label, i) => (
-        <Pressable key={i} accessibilityRole="button" accessibilityLabel={`${i + 1}안 ${label}`} accessibilityState={{ selected: on === i }} onPress={() => onPick(i)} style={[s.tab, on === i && { backgroundColor: '#5B4A9C' }]}>
+        <Pressable key={i} accessibilityRole="button" accessibilityLabel={`${i + 1}안 ${label}`} accessibilityState={{ selected: on === i }} onPress={() => onPick(i)} style={[s.tab, on === i && { backgroundColor: C.main, borderColor: C.main }]}>
           <Text style={[s.tabNo, on === i && { color: C.ink }]}>{i + 1}안</Text>
           <Text numberOfLines={1} style={[s.tabText, on === i && { color: C.ink }]}>{label}</Text>
         </Pressable>
@@ -137,24 +133,23 @@ export function Opinions({ catalog, ids, grad, forecast }: { catalog: Catalog; i
   );
 }
 
-export const PANEL = '#1F1B33';
 const s = StyleSheet.create({
-  steps: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  step: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  line: { flex: 1, height: 1, backgroundColor: '#3A3358' },
-  dot: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#3A3066', alignItems: 'center', justifyContent: 'center' },
-  dotText: { color: C.ink, fontSize: 12, lineHeight: 15, fontWeight: '800' },
-  stepText: { color: '#CFCADF', fontSize: 14, lineHeight: 18, fontWeight: '700' },
-  big: { minHeight: 52, borderRadius: 26, backgroundColor: C.main, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
-  bigText: { color: C.dark, fontSize: 16, lineHeight: 20, fontWeight: '700' },
-  more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, paddingHorizontal: 5 },
-  moreText: { flex: 1, color: '#CFCADF', fontSize: 14, lineHeight: 18, fontWeight: '600' },
-  card: { backgroundColor: PANEL, borderRadius: 24, paddingHorizontal: 20 },
-  toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 50 },
-  toggleText: { flex: 1, color: C.ink, fontSize: 16, lineHeight: 20, fontWeight: '700' },
-  tab: { flex: 1, minHeight: 52, borderRadius: 18, backgroundColor: PANEL, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, gap: 2 },
-  tabNo: { color: '#CFCADF', fontSize: 13, lineHeight: 16, fontWeight: '800' },
-  tabText: { color: '#CFCADF', fontSize: 13, lineHeight: 16, fontWeight: '600' },
+  steps: { flexDirection: 'row', justifyContent: 'space-between', alignSelf: 'center', width: 250 },
+  step: { alignItems: 'center', gap: 6, width: 56 },
+  line: { position: 'absolute', left: 28, right: 28, top: 12, height: 2, backgroundColor: '#8E8A99' },
+  dot: { width: 25, height: 25, borderRadius: 13, backgroundColor: '#9E9AA8', alignItems: 'center', justifyContent: 'center' },
+  dotText: { color: C.dark, fontSize: 13, lineHeight: 16, fontWeight: '600' },
+  stepText: { color: '#BDB9C9', fontSize: 12, lineHeight: 15, fontWeight: '500' },
+  big: { minHeight: 45, borderRadius: 23, backgroundColor: C.main, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, marginHorizontal: -2 },
+  bigText: { color: C.white, fontSize: 16, lineHeight: 20, fontWeight: '600' },
+  more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, paddingHorizontal: 15 },
+  moreText: { flex: 1, color: C.sub, fontSize: 13, lineHeight: 17, fontWeight: '500' },
+  card: { ...PANEL, paddingHorizontal: 15 },
+  toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 42 },
+  toggleText: { flex: 1, color: C.ink, fontSize: 15, lineHeight: 19, fontWeight: '500' },
+  tab: { flex: 1, minHeight: 52, ...PANEL, borderRadius: 20, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, gap: 2 },
+  tabNo: { color: C.sub, fontSize: 13, lineHeight: 16, fontWeight: '800' },
+  tabText: { color: C.sub, fontSize: 13, lineHeight: 16, fontWeight: '600' },
   face: { position: 'absolute', width: 38, height: 38 },
   role: { fontSize: 12, lineHeight: 15, fontWeight: '700' },
   say: { color: C.ink, fontSize: 15, lineHeight: 19, fontWeight: '700' },

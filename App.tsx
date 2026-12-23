@@ -11,7 +11,7 @@ import { PlanScreen } from './src/screens/PlanScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { TodayScreen } from './src/screens/TodayScreen';
 import { TabIcon } from './src/components/TabIcon';
-import { C, GLASS, NIGHT, PLAN_BG, SKY, dateOf, timeOf, toDate } from './src/theme';
+import { C, GLASS, SKY, dateOf, timeOf, toDate } from './src/theme';
 import { Loading } from './src/ui';
 import { useCollect } from './src/collect';
 import { session } from './src/session';
@@ -39,7 +39,6 @@ function Main() {
   const [mode, setMode] = useState<Mode | null>(null);
   const lastSync = useRef<string | null | undefined>(undefined);
   const changed = useCallback(() => setVersion((v) => v + 1), []);
-  const [planFull, setPlanFull] = useState(false); // 바쁜 주 화면은 하단 탭 없이 전체를 쓴다
   /** 로그인한 뒤 서버가 집현캠과 도서관을 읽는 동안의 안내. */
   const collect = useCollect({
     onSynced: (m) => { lastSync.current = m.lastSyncAt; setMode(m); changed(); },
@@ -57,7 +56,6 @@ function Main() {
       setWelcome(null);
       setPending(null);
       setCall(null);
-      setPlanFull(false);
       stopCollect();
       lastSync.current = undefined;
     });
@@ -107,7 +105,7 @@ function Main() {
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[{ flex: 1, paddingTop: inset.top }, tab !== 'plan' ? SKY : planFull ? NIGHT : PLAN_BG]}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[{ flex: 1, paddingTop: inset.top }, SKY]}>
       <StatusBar style="light" />
       {/* 평소에는 띠가 없다. 실제 모드에서 동기화에 실패했을 때만 알린다. 마지막 동기화 시각은 설정에 있다. */}
       {mode?.mode === 'REAL' && mode.syncError ? <ModeBar mode={mode} today={today} /> : null}
@@ -115,22 +113,22 @@ function Main() {
       {TABS.map(([key]) => (
         // 수강 계획은 다른 탭에 다녀와도 토론 결과가 남도록 화면만 숨긴다.
         tab === key || key === 'plan' ? (
-          <ScrollView key={key} style={tab === key ? { flex: 1 } : { display: 'none' }} contentContainerStyle={[s.page, { paddingTop: Math.max(12, (key === 'plan' ? 57 : key === 'calendar' ? 71 : 76) - inset.top), paddingBottom: (key === 'plan' && planFull ? 34 : 130) + inset.bottom }]} keyboardShouldPersistTaps="handled">
+          <ScrollView key={key} style={tab === key ? { flex: 1 } : { display: 'none' }} contentContainerStyle={[s.page, { paddingTop: Math.max(12, (key === 'plan' ? 87 : key === 'calendar' ? 71 : 76) - inset.top), paddingBottom: 130 + inset.bottom }]} keyboardShouldPersistTaps="handled">
             {key === 'today' ? <TodayScreen version={version} today={today} mode={mode} onChanged={changed} onListen={() => { setPending(null); setCall('listen'); }} /> : null}
             {key === 'calendar' ? <CalendarScreen version={version} today={today} onChanged={changed} welcome={welcome} onWelcomeDone={() => setWelcome(null)} /> : null}
-            {key === 'plan' ? <PlanScreen key={planKey} version={version} mode={mode} collecting={!!collect.note?.busy} onChanged={changed} onConfirmed={() => setTab('calendar')} onSettings={() => setTab('settings')} onFull={setPlanFull} /> : null}
+            {key === 'plan' ? <PlanScreen key={planKey} version={version} mode={mode} collecting={!!collect.note?.busy} onChanged={changed} onConfirmed={() => setTab('calendar')} /> : null}
             {key === 'settings' ? <SettingsScreen version={version} today={today} mode={mode} onChanged={changed} onReset={() => { setPlanKey((k) => k + 1); setOnboarding(null); }} onCall={() => { setPending(null); setCall('ring'); }} /> : null}
           </ScrollView>
         ) : null
       ))}
-      {tab === 'plan' && planFull ? null : <View pointerEvents="box-none" style={[s.dock, { bottom: Math.max(43, inset.bottom + 9) }]}><View accessibilityRole="tablist" style={s.tabs}>
+      <View pointerEvents="box-none" style={[s.dock, { bottom: Math.max(43, inset.bottom + 9) }]}><View accessibilityRole="tablist" style={s.tabs}>
         {TABS.map(([key, name]) => (
           <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: tab === key }} onPress={() => setTab(key)} style={[s.tab, { flex: TAB_WIDTH[key] }]}>
             <TabIcon name={key} color={tab === key ? C.gold : C.faint} />
             <Text style={[s.tabText, tab === key && { color: C.gold, fontSize: 11, fontWeight: '700' }]}>{name}</Text>
           </Pressable>
         ))}
-      </View></View>}
+      </View></View>
       {call ? <CallScreen ring={call === 'ring'} pending={pending} onClose={closeCall} onEdit={() => { setCall(null); changed(); setTab('calendar'); }} /> : null}
     </KeyboardAvoidingView>
   );

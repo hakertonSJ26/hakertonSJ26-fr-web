@@ -11,11 +11,10 @@ export const C = {
 };
 /** 화면 전체 배경. 아래로 갈수록 밝은 보라가 된다. */
 export const SKY = { backgroundColor: C.bg, backgroundImage: `linear-gradient(180deg, ${C.bg} 0%, ${C.bgEnd} 100%)` };
-/** 수강 계획 배경. 바쁜 주 별자리는 위쪽만 보랏빛으로 밝다. */
-export const PLAN_BG = { backgroundColor: '#120F1C' };
-export const NIGHT = { backgroundColor: C.bg, backgroundImage: `linear-gradient(180deg, #3A2F70 0%, #1C1638 34%, ${C.bg} 62%)` };
 /** Figma 유리 효과. 왼쪽 위와 오른쪽 아래 테두리만 밝다. */
 export const GLASS = { boxShadow: 'inset 1px 1px 1px rgba(255,255,255,0.42), inset -1px -1px 1px rgba(255,255,255,0.3)' };
+/** 수강 계획 화면의 어두운 유리 패널. 배경이 비치고 테두리만 밝다. */
+export const PANEL = { backgroundColor: 'rgba(13,11,24,0.22)', borderRadius: 29, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', boxShadow: `${GLASS.boxShadow}, 0 4px 14px rgba(0,0,0,0.22)` };
 /** 과목마다 다른 색. 글자는 모두 어두운 색(dark)으로 올린다. */
 export const COURSE_COLORS = ['#FFF0BE', '#C49FFF', '#FF9FCE', '#A9D8FF', '#B5EBCF', '#FFC9A3', '#E3DAFF', '#F2E27A'];
 

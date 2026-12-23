@@ -103,8 +103,8 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       <View style={s.backdrop}>
         <View style={[s.sheet, { paddingBottom: 16 + inset.bottom }]}>
           <Row style={{ justifyContent: 'space-between', marginBottom: 12 }}>
-            <View style={{ flex: 1 }}><H>{title}</H></View>
-            <Btn title="닫기" tone="soft" onPress={onClose} />
+            <View style={{ flex: 1 }}><Text accessibilityRole="header" style={s.sheetTitle}>{title}</Text></View>
+            <Pressable accessibilityRole="button" hitSlop={10} onPress={onClose} style={({ pressed }) => [s.close, { opacity: pressed ? 0.7 : 1 }]}><Text style={s.closeText}>닫기</Text></Pressable>
           </Row>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12 }}>{children}</ScrollView>
         </View>
@@ -148,7 +148,7 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   btn: { minHeight: 45, borderRadius: 23, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
   btnText: { fontSize: 15, lineHeight: 19, fontWeight: '700' },
-  chip: { minHeight: 40, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.inset, paddingHorizontal: 14, justifyContent: 'center' },
+  chip: { minHeight: 40, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.inset, paddingHorizontal: 12, justifyContent: 'center' },
   chipText: { color: C.ink, fontSize: 15, fontWeight: '600' },
   tag: { borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 },
   tagText: { fontSize: 12, fontWeight: '700' },
@@ -157,6 +157,10 @@ const s = StyleSheet.create({
   label: { color: C.ink, fontSize: 13, lineHeight: 16, fontWeight: '700', marginLeft: 3 },
   input: { minHeight: 45, borderWidth: 1, borderColor: 'transparent', borderRadius: 23, ...GLASS, paddingHorizontal: 16, fontSize: 15, fontWeight: '700', color: C.ink, backgroundColor: C.field, outlineColor: C.gold },
   error: { backgroundColor: C.dangerSoft, borderRadius: 16, padding: 12 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(8,6,18,0.65)', justifyContent: 'flex-end', alignItems: 'center' },
-  sheet: { backgroundColor: C.sheet, borderTopLeftRadius: 29, borderTopRightRadius: 29, borderTopWidth: 1, borderColor: C.edge, padding: 18, maxHeight: '88%', width: '100%', maxWidth: 720 },
+  backdrop: { flex: 1, backgroundColor: 'rgba(8,6,18,0.45)', justifyContent: 'flex-end', alignItems: 'center' },
+  // Figma 일정 추가 시트: 위는 밝은 보라, 아래로 갈수록 어두워진다.
+  sheet: { backgroundColor: C.sheet, backgroundImage: 'linear-gradient(180deg, #9366DB 0%, #6C4DB0 42%, #2E2756 100%)', borderTopLeftRadius: 29, borderTopRightRadius: 29, ...GLASS, padding: 20, paddingTop: 22, maxHeight: '88%', width: '100%', maxWidth: 720 },
+  sheetTitle: { color: C.ink, fontSize: 20, lineHeight: 26, fontWeight: '800' },
+  close: { minHeight: 26, borderRadius: 13, backgroundColor: C.cream, paddingHorizontal: 13, alignItems: 'center', justifyContent: 'center' },
+  closeText: { color: C.dark, fontSize: 12, lineHeight: 15, fontWeight: '600' },
 });

@@ -10,7 +10,7 @@ export type ClassTime = { day: number; start: string; end: string };
 export type SyllabusItem = { week: number; kind: Kind; title: string; weight: number; estimated: boolean; evidence: string };
 export type Section = { id: string; no: number; professor: string; times: ClassTime[]; teamwork: boolean; items: SyllabusItem[] };
 export type Course = { id: string; name: string; credits: number; category: string; year: number; tags: string[]; prereqs: string[]; offering: string; sections: Section[] };
-export type Catalog = { sample: boolean; department: string; semester: { name: string; firstMonday: string; weeks: number }; courses: Course[] };
+export type Catalog = { sample: boolean; department: string; /** basis: 시간표가 아직 없어 대신 쓴 1년 전 학기 */ semester: { name: string; firstMonday: string; weeks: number; basis?: string | null }; courses: Course[] };
 export type BusyBlock = { label: string; day: number; start: string; end: string };
 export type Weights = { grad: number; life: number; grade: number };
 export type Profile = {
@@ -22,7 +22,7 @@ export type Pick = { courseId: string; name: string; credits: number; category: 
 export type Graduation = {
   sample: boolean; totalRequired: number; totalEarned: number; totalLeft: number; evidence: string;
   groups: { category: string; name: string; required: number; earned: number; left: number; missingCourses: string[]; evidence: string }[];
-  must: Pick[]; recommended: Pick[]; blocked: string[];
+  must: Pick[]; recommended: Pick[]; blocked: string[]; /** 남은 필수인데 이 학기에 열리지 않는 과목. 옛 서버는 주지 않는다. */ notOpen?: string[];
 };
 export type WeekItem = { sectionId: string; course: string; title: string; kind: Kind; hours: number; estimated: boolean; evidence: string };
 export type Week = { week: number; start: string; hours: number; byCourse: Record<string, number>; due: WeekItem[]; storm: boolean; energy: number };
