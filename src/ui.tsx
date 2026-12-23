@@ -1,0 +1,156 @@
+import React, { useRef } from 'react';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { C, SKY } from './theme';
+
+export function T({ children, style, lines }: { children: React.ReactNode; style?: StyleProp<TextStyle>; lines?: number }) {
+  return <Text style={[s.text, style]} numberOfLines={lines}>{children}</Text>;
+}
+export const H = ({ children }: { children: React.ReactNode }) => <Text accessibilityRole="header" style={s.h}>{children}</Text>;
+export const Sub = ({ children, style }: { children: React.ReactNode; style?: StyleProp<TextStyle> }) => <Text style={[s.sub, style]}>{children}</Text>;
+export const Card = ({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) => <View style={[s.card, style]}>{children}</View>;
+/** 일정 한 줄. 할 일은 보라(main), 정해진 일정이나 끝난 일은 크림색(cream). done 은 오늘 끝낸 일(보라 테두리). */
+export function Pill({ tone, left, right, title, lines = [], struck, done, children }: { tone: 'main' | 'cream'; left?: React.ReactNode; right?: React.ReactNode; title: string; lines?: (string | null | false | undefined)[]; struck?: boolean; done?: boolean; children?: React.ReactNode }) {
+  const main = tone === 'main';
+  return (
+    <View style={[s.pill, { backgroundColor: main ? C.main : C.cream }, done && { borderWidth: 2, borderColor: C.main }]}>
+      <View style={s.row}>
+        {left}
+        <View style={{ flex: 1, gap: 1 }}>
+          <View style={s.row}>
+            <Text style={[s.pillTitle, { flex: 1 }, { color: main ? C.ink : C.dark }, struck && { textDecorationLine: 'line-through', color: C.darkSub }, done && { color: C.darkSub }]}>{title}</Text>
+            {right}
+          </View>
+          {lines.filter(Boolean).map((x, i) => <Text key={i} style={[s.pillText, { color: main ? C.ink : C.darkSub }]}>{x}</Text>)}
+        </View>
+      </View>
+      {children}
+    </View>
+  );
+}
+/** 알약 안에 들어가는 작은 버튼. */
+export function MiniBtn({ title, onPress, on = 'main' }: { title: string; onPress: () => void; on?: 'main' | 'cream' }) {
+  return (
+    <Pressable accessibilityRole="button" hitSlop={8} onPress={onPress} style={({ pressed }) => [s.mini, { backgroundColor: on === 'main' ? C.cream : C.quiet, opacity: pressed ? 0.7 : 1 }]}>
+      <Text style={{ fontSize: 13, fontWeight: '700', color: on === 'main' ? C.dark : C.ink }}>{title}</Text>
+    </Pressable>
+  );
+}
+export const Row = ({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) => <View style={[s.row, style]}>{children}</View>;
+
+type Tone = 'main' | 'soft' | 'danger';
+export function Btn({ title, onPress, tone = 'main', disabled, style }: { title: string; onPress: () => void; tone?: Tone; disabled?: boolean; style?: StyleProp<ViewStyle> }) {
+  const bg = tone === 'main' ? C.main : tone === 'danger' ? C.dangerSoft : 'rgba(255,255,255,0.16)';
+  const fg = tone === 'main' ? C.white : tone === 'danger' ? C.danger : C.ink;
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
+      style={({ pressed }) => [s.btn, { backgroundColor: bg, opacity: disabled ? 0.45 : pressed ? 0.75 : 1 }, style]}>
+      <Text style={[s.btnText, { color: fg }]}>{title}</Text>
+    </Pressable>
+  );
+}
+
+export function Chip({ title, on, onPress, color = C.main }: { title: string; on?: boolean; onPress: () => void; color?: string }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: !!on }} onPress={onPress} style={[s.chip, on && { backgroundColor: color, borderColor: color }]}>
+      <Text style={[s.chipText, on && { color: C.white }]}>{title}</Text>
+    </Pressable>
+  );
+}
+
+export function Tag({ title, bg = C.inset, fg = C.sub }: { title: string; bg?: string; fg?: string }) {
+  return <View style={[s.tag, { backgroundColor: bg }]}><Text style={[s.tagText, { color: fg }]}>{title}</Text></View>;
+}
+
+export function Stepper({ label, value, onChange, min, max, step = 1, unit = '' }: { label: string; value: number; onChange: (v: number) => void; min: number; max: number; step?: number; unit?: string }) {
+  return (
+    <Row style={{ justifyContent: 'space-between' }}>
+      <T>{label}</T>
+      <Row>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${label} 줄이기`} disabled={value <= min} onPress={() => onChange(Math.max(min, value - step))} style={[s.step, value <= min && { opacity: 0.35 }]}><Text style={s.stepText}>−</Text></Pressable>
+        <T style={{ minWidth: 58, textAlign: 'center', fontWeight: '700' }}>{value}{unit}</T>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${label} 늘리기`} disabled={value >= max} onPress={() => onChange(Math.min(max, value + step))} style={[s.step, value >= max && { opacity: 0.35 }]}><Text style={s.stepText}>+</Text></Pressable>
+      </Row>
+    </Row>
+  );
+}
+
+export function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+  const web = { activeThumbColor: C.cream }; // 웹에서만 쓰는 속성. 없으면 켰을 때 손잡이가 초록색이 된다.
+  return <Switch accessibilityLabel={label} value={value} onValueChange={onChange} trackColor={{ true: C.main, false: C.line }} thumbColor={C.cream} {...web} />;
+}
+
+export function Field({ label, error, style, ...props }: TextInputProps & { label: string; error?: string }) {
+  return (
+    <View style={[{ gap: 4 }, style]}>
+      <Sub>{label}</Sub>
+      <TextInput accessibilityLabel={label} placeholderTextColor="#A9A3C4" style={[s.input, props.multiline && { minHeight: 110, paddingTop: 10, textAlignVertical: 'top' }, !!error && { borderColor: C.danger }]} {...props} />
+      {error ? <Text style={{ color: C.danger, fontSize: 13 }}>{error}</Text> : null}
+    </View>
+  );
+}
+
+export const ErrorBox = ({ message }: { message: string | null }) =>
+  message ? <View accessibilityRole="alert" style={s.error}><Text style={{ color: C.danger, fontSize: 15, lineHeight: 21 }}>{message}</Text></View> : null;
+export const Loading = ({ label }: { label: string }) => <Row style={{ justifyContent: 'center', padding: 24 }}><ActivityIndicator color={C.gold} /><Sub>{label}</Sub></Row>;
+
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  const inset = useSafeAreaInsets();
+  return (
+    <Modal transparent animationType="slide" onRequestClose={onClose}>
+      <View style={s.backdrop}>
+        <View style={[s.sheet, { paddingBottom: 16 + inset.bottom }]}>
+          <Row style={{ justifyContent: 'space-between', marginBottom: 12 }}>
+            <View style={{ flex: 1 }}><H>{title}</H></View>
+            <Btn title="닫기" tone="soft" onPress={onClose} />
+          </Row>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12 }}>{children}</ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+/** 화면 전체를 덮는 페이지. Figma 재판·판결 화면처럼 "‹ 제목" 머리와 그라데이션 배경을 쓴다. footer 는 아래에 붙는다. follow 면 내용이 늘 때 끝으로 내려간다(채팅). */
+export function Page({ title, onBack, children, footer, follow }: { title: string; onBack: () => void; children: React.ReactNode; footer?: React.ReactNode; follow?: boolean }) {
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const inset = useSafeAreaInsets();
+  return (
+    <Modal animationType="slide" onRequestClose={onBack}>
+      <View style={[s.page, { paddingTop: 36 + inset.top, paddingBottom: 20 + inset.bottom }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${title} 닫기`} hitSlop={12} onPress={onBack} style={s.back}>
+          <Text style={s.backText}>‹ {title}</Text>
+        </Pressable>
+        <ScrollView ref={scroll} onContentSizeChange={() => { if (follow) scroll.current?.scrollToEnd({ animated: true }); }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 14, paddingBottom: 24 }}>{children}</ScrollView>
+        {footer ? <View style={{ gap: 10, paddingTop: 8 }}>{footer}</View> : null}
+      </View>
+    </Modal>
+  );
+}
+
+const s = StyleSheet.create({
+  page: { flex: 1, ...SKY, paddingHorizontal: 28, width: '100%' },
+  back: { alignSelf: 'flex-start', marginBottom: 18, marginLeft: -6 },
+  backText: { color: C.white, fontSize: 25, lineHeight: 32, fontWeight: '800' },
+  text: { color: C.ink, fontSize: 16, lineHeight: 23 },
+  h: { color: C.ink, fontSize: 19, lineHeight: 26, fontWeight: '800' },
+  sub: { color: C.sub, fontSize: 14, lineHeight: 20 },
+  card: { backgroundColor: C.card, borderRadius: 28, borderWidth: 1, borderColor: C.edge, padding: 18, gap: 10 },
+  pill: { borderRadius: 28, paddingVertical: 12, paddingHorizontal: 18, gap: 10 },
+  pillTitle: { fontSize: 16, lineHeight: 22, fontWeight: '700' },
+  pillText: { fontSize: 14, lineHeight: 19 },
+  mini: { minHeight: 30, borderRadius: 15, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  btn: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
+  btnText: { fontSize: 16, fontWeight: '700' },
+  chip: { minHeight: 40, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.inset, paddingHorizontal: 14, justifyContent: 'center' },
+  chipText: { color: C.ink, fontSize: 15, fontWeight: '600' },
+  tag: { borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 },
+  tagText: { fontSize: 12, fontWeight: '700' },
+  step: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.inset, alignItems: 'center', justifyContent: 'center' },
+  stepText: { fontSize: 22, color: C.ink },
+  input: { minHeight: 44, borderWidth: 1, borderColor: C.line, borderRadius: 16, paddingHorizontal: 14, fontSize: 16, color: C.ink, backgroundColor: C.inset },
+  error: { backgroundColor: C.dangerSoft, borderRadius: 16, padding: 12 },
+  backdrop: { flex: 1, backgroundColor: 'rgba(8,6,18,0.65)', justifyContent: 'flex-end', alignItems: 'center' },
+  sheet: { backgroundColor: C.sheet, borderTopLeftRadius: 29, borderTopRightRadius: 29, borderTopWidth: 1, borderColor: C.edge, padding: 18, maxHeight: '88%', width: '100%', maxWidth: 720 },
+});
