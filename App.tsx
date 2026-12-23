@@ -118,7 +118,7 @@ function Main() {
           <ScrollView key={key} style={tab === key ? { flex: 1 } : { display: 'none' }} contentContainerStyle={[s.page, { paddingTop: Math.max(12, (key === 'plan' ? 57 : key === 'calendar' ? 71 : 76) - inset.top), paddingBottom: (key === 'plan' && planFull ? 34 : 130) + inset.bottom }]} keyboardShouldPersistTaps="handled">
             {key === 'today' ? <TodayScreen version={version} today={today} mode={mode} onChanged={changed} onListen={() => { setPending(null); setCall('listen'); }} /> : null}
             {key === 'calendar' ? <CalendarScreen version={version} today={today} onChanged={changed} welcome={welcome} onWelcomeDone={() => setWelcome(null)} /> : null}
-            {key === 'plan' ? <PlanScreen key={planKey} version={version} mode={mode} onChanged={changed} onConfirmed={() => setTab('calendar')} onSettings={() => setTab('settings')} onFull={setPlanFull} /> : null}
+            {key === 'plan' ? <PlanScreen key={planKey} version={version} mode={mode} collecting={!!collect.note?.busy} onChanged={changed} onConfirmed={() => setTab('calendar')} onSettings={() => setTab('settings')} onFull={setPlanFull} /> : null}
             {key === 'settings' ? <SettingsScreen version={version} today={today} mode={mode} onChanged={changed} onReset={() => { setPlanKey((k) => k + 1); setOnboarding(null); }} onCall={() => { setPending(null); setCall('ring'); }} /> : null}
           </ScrollView>
         ) : null
