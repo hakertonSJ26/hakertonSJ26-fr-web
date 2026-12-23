@@ -278,7 +278,7 @@ export function GalaxyBattle({ catalog, shown, decisions, running, error, ai, re
               {blocked?.type === 'blocked' ? <ErrorBox message={`조건에 맞는 시간표가 없어요.\n${blocked.reasons.join('\n')}`} /> : null}
               {restarted && running && no <= 1 ? <Text style={s.note}>AI 토론이 멈춰서 정해진 방식으로 다시 진행해요.</Text> : null}
             </View>
-            {card ? <Summary plan={card} text={`${card.forecast.peakHours > 0 ? `가장 바쁜 주는 ${card.forecast.peakWeek}주차, ${card.forecast.peakHours}시간이에요.` : '강의계획서를 읽으면 바쁜 주를 알려 드려요.'}${failed.length ? `\n${failed.map((c) => c.name).join(', ')}은 지키지 못했어요.` : ''}${demo ? ' (예시 데이터)' : ''}`} /> : null}
+            {card ? <Summary plan={card} text={`${card.forecast.peakHours > 0 ? `가장 바쁜 주는 ${card.forecast.peakWeek}주차, ${card.forecast.peakHours}시간이에요.` : '강의계획서를 읽으면 바쁜 주를 알려 드려요.'}${failed.length ? `\n${failed.map((c) => c.name).join(', ')}은 지키지 못했어요.` : ''}`} /> : null}
           </View>
           <View style={s.body}>
             <BattleGrid catalog={catalog} placed={plan ? plan.sections.map((x) => x.sectionId) : placed} claims={claims} />
