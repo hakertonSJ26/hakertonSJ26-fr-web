@@ -20,6 +20,11 @@
       }
     </style>
     <!-- 넓은 화면(데스크톱)에서는 앱을 아이폰 16 크기(393×852) 프레임에 가둔다. 휴대폰 브라우저는 그대로 꽉 찬다. -->
+    <style id="hide-scrollbar">
+      /* 일정이 많아 스크롤 막대가 생기면 화면 폭이 줄어 옆으로 밀린다. 막대만 숨기고 스크롤은 그대로 된다. */
+      * { scrollbar-width: none; -ms-overflow-style: none; }
+      *::-webkit-scrollbar { display: none; width: 0; height: 0; }
+    </style>
     <style id="phone-frame">
       @media (min-width: 501px) {
         html {
