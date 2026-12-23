@@ -89,7 +89,7 @@ export function PlanScreen({ version, mode, onChanged, onConfirmed, onSettings, 
       freeDays: [...new Set([...k.freeDays, ...next.freeDays])].sort(),
       busyBlocks: [...k.busyBlocks, ...next.busyBlocks.filter((b) => !k.busyBlocks.some((x) => x.label === b.label && x.day === b.day && x.start === b.start && x.end === b.end))],
     });
-    saving.current = saving.current.then(() => Api.saveProfile(next)).then(async () => { if (refreshGrad) setGrad(await Api.graduation()); setError(null); }).catch((e: Error) => setError(e.message));
+    saving.current = saving.current.then(() => ('completedCourses' in patch || 'otherCredits' in patch ? Api.saveProfile(next) : Api.savePreferences(next))).then(async () => { if (refreshGrad) setGrad(await Api.graduation()); setError(null); }).catch((e: Error) => setError(e.message));
   };
   const debate = (p = profile, pins = pinned, out = excluded) => {
     if (!p) return;
@@ -132,7 +132,7 @@ export function PlanScreen({ version, mode, onChanged, onConfirmed, onSettings, 
   const openUpload = (kind: UploadKind) => { setPanel(null); setTimeout(() => setUpload({ kind }), 400); };
   const plans = result?.plans ?? [];
   const chosen = plans.findIndex((p) => same(ids, p.sections.map((x) => x.sectionId)));
-  const start = () => { saving.current = saving.current.then(() => Api.saveProfile(profile)).then(() => undefined, (e: Error) => setError(e.message)); debate(); };
+  const start = () => { saving.current = saving.current.then(() => Api.savePreferences(profile)).then(() => undefined, (e: Error) => setError(e.message)); debate(); };
 
   return (
     <View style={{ marginHorizontal: 4 }}>
